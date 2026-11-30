@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dev-dist/
+*.tsbuildinfo
+.DS_Store
+.env*.local
+
+# Generados por scripts/prepare-assets.mjs (no se versionan)
+public/mediapipe/
+public/models/
+
+# Respaldos exportados durante pruebas
+*.kawsay-backup.json
