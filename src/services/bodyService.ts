@@ -1,0 +1,144 @@
+import {
+  bodyComposition,
+  combineEstimates,
+  computeSilhouetteCalibration,
+  type SilhouetteCalibration,
+} from '../core/anthropometry';
+import { addDays, diffInDays } from '../core/dateUtils';
+import type { BiologicalSex, BodyFatEstimate, ISODate, KnownBodyFatSource } from '../core/types';
+import type { AssessmentMethod, BodyAssessment } from '../db/models';
+import { addBodyAssessment, getLatestWeight, listAssessmentsSince } from '../db/repositories';
+import type { Db } from '../db/db';
+import { recalculatePlan } from './planService';
+
+export interface AssessmentExtras {
+  neckCm?: number | null;
+  waistCm?: number | null;
+  hipCm?: number | null;
+  knownSource?: KnownBodyFatSource | null;
+  visualReferenceId?: string | null;
+  notes?: string | null;
+}
+
+export type SavableEstimate = Omit<BodyFatEstimate, 'method'> & { method: AssessmentMethod };
+
+/** Días máximos entre una foto y una medición con cinta para calibrar. */
+export const CALIBRATION_WINDOW_DAYS = 1;
+/** Ventana para combinar métodos distintos. */
+export const COMBINE_WINDOW_DAYS = 14;
+
+/**
+ * Si hay una evaluación por foto (con circunferencias estimadas) cerca de esta
+ * medición con cinta, calcula factores de calibración para futuras fotos.
+ */
+async function calibrationFor(
+  db: Db,
+  today: ISODate,
+  measured: { neckCm: number; waistCm: number; hipCm?: number | null },
+): Promise<SilhouetteCalibration | null> {
+  const recent = await listAssessmentsSince(db, addDays(today, -CALIBRATION_WINDOW_DAYS));
+  const photo = recent.find(
+    (a) =>
+      a.method === 'photo' &&
+      a.neckCm !== null &&
+      a.waistCm !== null &&
+      Math.abs(diffInDays(a.date, today)) <= CALIBRATION_WINDOW_DAYS,
+  );
+  if (!photo || photo.neckCm === null || photo.waistCm === null) return null;
+  return computeSilhouetteCalibration(
+    { neckCm: photo.neckCm, waistCm: photo.waistCm, hipCm: photo.hipCm },
+    measured,
+  );
+}
+
+/**
+ * Guarda una evaluación corporal como activa y recalcula el plan (la TMB pasa
+ * a Katch-McArdle). Devuelve el id creado.
+ */
+export async function saveBodyEstimate(
+  db: Db,
+  estimate: SavableEstimate,
+  extras: AssessmentExtras,
+  today: ISODate,
+): Promise<number> {
+  const weight = await getLatestWeight(db, today);
+  if (!weight) throw new Error('Registra tu peso antes de guardar una evaluación corporal.');
+  const comp = bodyComposition(weight.weightKg, estimate.bodyFatPct, {
+    lowPct: estimate.lowPct,
+    highPct: estimate.highPct,
+  });
+
+  const calibration =
+    estimate.method === 'navy' && extras.neckCm && extras.waistCm
+      ? await calibrationFor(db, today, { neckCm: extras.neckCm, waistCm: extras.waistCm, hipCm: extras.hipCm ?? null })
+      : null;
+
+  const id = await addBodyAssessment(db, {
+    date: today,
+    method: estimate.method,
+    bodyFatPct: estimate.bodyFatPct,
+    lowPct: estimate.lowPct,
+    highPct: estimate.highPct,
+    uncertaintyPct: estimate.uncertaintyPct,
+    weightKg: weight.weightKg,
+    leanMassKg: comp.leanMassKg,
+    fatMassKg: comp.fatMassKg,
+    neckCm: extras.neckCm ?? null,
+    waistCm: extras.waistCm ?? null,
+    hipCm: extras.hipCm ?? null,
+    knownSource: extras.knownSource ?? null,
+    visualReferenceId: extras.visualReferenceId ?? null,
+    calibration,
+    notes: extras.notes ?? null,
+  });
+  await recalculatePlan(db, today);
+  return id;
+}
+
+function toEstimate(a: BodyAssessment): BodyFatEstimate | null {
+  if (a.method === 'combined') return null;
+  return {
+    method: a.method,
+    bodyFatPct: a.bodyFatPct,
+    lowPct: a.lowPct,
+    highPct: a.highPct,
+    uncertaintyPct: a.uncertaintyPct,
+  };
+}
+
+export interface CombinedSuggestion {
+  estimate: BodyFatEstimate & { sources: BodyFatEstimate['method'][] };
+  basedOn: BodyAssessment[];
+}
+
+/**
+ * Si en las últimas 2 semanas hay evaluaciones con métodos distintos, propone
+ * combinarlas (varianza inversa: el método más preciso pesa más).
+ */
+export async function getCombinedSuggestion(
+  db: Db,
+  today: ISODate,
+  sex: BiologicalSex,
+): Promise<CombinedSuggestion | null> {
+  const recent = await listAssessmentsSince(db, addDays(today, -COMBINE_WINDOW_DAYS));
+  const latestByMethod = new Map<string, BodyAssessment>();
+  for (const a of recent) {
+    if (a.method !== 'combined' && !latestByMethod.has(a.method)) latestByMethod.set(a.method, a);
+  }
+  const basedOn = [...latestByMethod.values()];
+  if (basedOn.length < 2) return null;
+  const estimates = basedOn.map(toEstimate).filter((e): e is BodyFatEstimate => e !== null);
+  return { estimate: combineEstimates(sex, estimates), basedOn };
+}
+
+export async function saveCombinedEstimate(db: Db, today: ISODate, sex: BiologicalSex): Promise<number | null> {
+  const suggestion = await getCombinedSuggestion(db, today, sex);
+  if (!suggestion) return null;
+  const { estimate } = suggestion;
+  return saveBodyEstimate(
+    db,
+    { ...estimate, method: 'combined' },
+    { notes: `Combinación de: ${estimate.sources.join(', ')}` },
+    today,
+  );
+}

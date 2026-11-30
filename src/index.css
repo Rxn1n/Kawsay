@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* Paleta de la app (mismos colores que la versión nativa). */
+@theme {
+  --color-bg: #0b0f14;
+  --color-card: #131a22;
+  --color-elevated: #1a2330;
+  --color-line: #243040;
+  --color-ink: #e8eef4;
+  --color-muted: #8a98a8;
+  --color-accent: #34d399;
+  --color-accent-ink: #052e1f;
+  --color-danger: #f87171;
+  --color-warn: #fbbf24;
+  --color-protein: #60a5fa;
+  --color-carbs: #fbbf24;
+  --color-fat: #f472b6;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+
+/* Márgenes seguros del iPhone (notch / Dynamic Island / barra de inicio). */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+/* Elimina el retraso y el resaltado gris al tocar en iOS. */
+@utility tap {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* En iOS, los campos con fuente < 16 px hacen zoom al enfocarlos. */
+input,
+select,
+textarea {
+  font-size: max(16px, 1em);
+}
+
+button {
+  cursor: pointer;
+}

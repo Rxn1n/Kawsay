@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "source": "Valores por 100 g basados en USDA FoodData Central (SR Legacy), redondeados. Dominio público.",
+  "foods": [
+    {
+      "seed_key": "pollo_pechuga_cocida",
+      "name": "Pechuga de pollo cocida (sin piel)",
+      "category": "proteinas",
+      "kcal_100g": 165, "protein_100g": 31.0, "carbs_100g": 0.0, "fat_100g": 3.6, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 palma", "grams": 100 }, { "label": "1 filete mediano", "grams": 150 }]
+    },
+    {
+      "seed_key": "arroz_blanco_cocido",
+      "name": "Arroz blanco cocido",
+      "category": "cereales",
+      "kcal_100g": 130, "protein_100g": 2.7, "carbs_100g": 28.2, "fat_100g": 0.3, "fiber_100g": 0.4,
+      "portions": [{ "label": "1 taza", "grams": 158 }, { "label": "1 puño", "grams": 80 }]
+    },
+    {
+      "seed_key": "huevo_entero",
+      "name": "Huevo entero",
+      "category": "proteinas",
+      "kcal_100g": 143, "protein_100g": 12.6, "carbs_100g": 0.7, "fat_100g": 9.5, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 unidad grande", "grams": 50 }, { "label": "2 unidades", "grams": 100 }]
+    },
+    {
+      "seed_key": "clara_huevo",
+      "name": "Clara de huevo",
+      "category": "proteinas",
+      "kcal_100g": 52, "protein_100g": 10.9, "carbs_100g": 0.7, "fat_100g": 0.2, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 clara", "grams": 33 }, { "label": "1 taza", "grams": 243 }]
+    },
+    {
+      "seed_key": "avena_hojuelas",
+      "name": "Avena en hojuelas (cruda)",
+      "category": "cereales",
+      "kcal_100g": 379, "protein_100g": 13.2, "carbs_100g": 67.7, "fat_100g": 6.5, "fiber_100g": 10.1,
+      "portions": [{ "label": "1/2 taza", "grams": 40 }, { "label": "1 taza", "grams": 81 }, { "label": "1 cucharada", "grams": 5 }]
+    },
+    {
+      "seed_key": "aceite_oliva",
+      "name": "Aceite de oliva",
+      "category": "grasas",
+      "kcal_100g": 884, "protein_100g": 0.0, "carbs_100g": 0.0, "fat_100g": 100.0, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 cucharada", "grams": 14 }, { "label": "1 cucharadita", "grams": 5 }]
+    },
+    {
+      "seed_key": "platano_banana",
+      "name": "Banana / guineo",
+      "category": "frutas",
+      "kcal_100g": 89, "protein_100g": 1.1, "carbs_100g": 22.8, "fat_100g": 0.3, "fiber_100g": 2.6,
+      "portions": [{ "label": "1 mediana", "grams": 118 }, { "label": "1 pequeña", "grams": 90 }]
+    },
+    {
+      "seed_key": "manzana",
+      "name": "Manzana con cáscara",
+      "category": "frutas",
+      "kcal_100g": 52, "protein_100g": 0.3, "carbs_100g": 13.8, "fat_100g": 0.2, "fiber_100g": 2.4,
+      "portions": [{ "label": "1 mediana", "grams": 182 }, { "label": "1 pequeña", "grams": 150 }]
+    },
+    {
+      "seed_key": "papa_cocida",
+      "name": "Papa cocida",
+      "category": "tuberculos",
+      "kcal_100g": 87, "protein_100g": 1.9, "carbs_100g": 20.1, "fat_100g": 0.1, "fiber_100g": 1.8,
+      "portions": [{ "label": "1 mediana", "grams": 150 }, { "label": "1 taza en cubos", "grams": 156 }]
+    },
+    {
+      "seed_key": "camote_cocido",
+      "name": "Camote / batata cocida",
+      "category": "tuberculos",
+      "kcal_100g": 90, "protein_100g": 2.0, "carbs_100g": 20.7, "fat_100g": 0.2, "fiber_100g": 3.3,
+      "portions": [{ "label": "1 mediano", "grams": 130 }, { "label": "1 taza", "grams": 200 }]
+    },
+    {
+      "seed_key": "atun_agua",
+      "name": "Atún en agua (escurrido)",
+      "category": "proteinas",
+      "kcal_100g": 116, "protein_100g": 25.5, "carbs_100g": 0.0, "fat_100g": 0.8, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 lata (escurrida)", "grams": 120 }, { "label": "1 palma", "grams": 100 }]
+    },
+    {
+      "seed_key": "salmon_cocido",
+      "name": "Salmón cocido",
+      "category": "proteinas",
+      "kcal_100g": 206, "protein_100g": 22.1, "carbs_100g": 0.0, "fat_100g": 12.4, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 palma", "grams": 100 }, { "label": "1 filete", "grams": 150 }]
+    },
+    {
+      "seed_key": "carne_res_molida_90",
+      "name": "Carne molida de res 90/10 cocida",
+      "category": "proteinas",
+      "kcal_100g": 217, "protein_100g": 26.1, "carbs_100g": 0.0, "fat_100g": 11.7, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 palma", "grams": 100 }, { "label": "1 hamburguesa", "grams": 85 }]
+    },
+    {
+      "seed_key": "lentejas_cocidas",
+      "name": "Lentejas cocidas",
+      "category": "legumbres",
+      "kcal_100g": 116, "protein_100g": 9.0, "carbs_100g": 20.1, "fat_100g": 0.4, "fiber_100g": 7.9,
+      "portions": [{ "label": "1 taza", "grams": 198 }, { "label": "1/2 taza", "grams": 99 }]
+    },
+    {
+      "seed_key": "frijoles_negros_cocidos",
+      "name": "Fréjoles / frijoles negros cocidos",
+      "category": "legumbres",
+      "kcal_100g": 132, "protein_100g": 8.9, "carbs_100g": 23.7, "fat_100g": 0.5, "fiber_100g": 8.7,
+      "portions": [{ "label": "1 taza", "grams": 172 }, { "label": "1/2 taza", "grams": 86 }]
+    },
+    {
+      "seed_key": "leche_entera",
+      "name": "Leche entera",
+      "category": "lacteos",
+      "kcal_100g": 61, "protein_100g": 3.2, "carbs_100g": 4.8, "fat_100g": 3.3, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 taza (240 ml)", "grams": 244 }, { "label": "1/2 taza", "grams": 122 }]
+    },
+    {
+      "seed_key": "yogur_griego_descremado",
+      "name": "Yogur griego natural descremado",
+      "category": "lacteos",
+      "kcal_100g": 59, "protein_100g": 10.2, "carbs_100g": 3.6, "fat_100g": 0.4, "fiber_100g": 0.0,
+      "portions": [{ "label": "1 envase", "grams": 170 }, { "label": "1 cucharada", "grams": 15 }]
+    },
+    {
+      "seed_key": "pan_integral",
+      "name": "Pan integral de trigo",
+      "category": "cereales",
+      "kcal_100g": 252, "protein_100g": 12.4, "carbs_100g": 42.7, "fat_100g": 3.5, "fiber_100g": 6.0,
+      "portions": [{ "label": "1 rebanada", "grams": 30 }, { "label": "2 rebanadas", "grams": 60 }]
+    },
+    {
+      "seed_key": "brocoli_cocido",
+      "name": "Brócoli cocido",
+      "category": "verduras",
+      "kcal_100g": 35, "protein_100g": 2.4, "carbs_100g": 7.2, "fat_100g": 0.4, "fiber_100g": 3.3,
+      "portions": [{ "label": "1 taza", "grams": 156 }, { "label": "1/2 taza", "grams": 78 }]
+    },
+    {
+      "seed_key": "aguacate",
+      "name": "Aguacate",
+      "category": "grasas",
+      "kcal_100g": 160, "protein_100g": 2.0, "carbs_100g": 8.5, "fat_100g": 14.7, "fiber_100g": 6.7,
+      "portions": [{ "label": "1/2 unidad", "grams": 75 }, { "label": "1 cucharada", "grams": 15 }]
+    }
+  ]
+}
