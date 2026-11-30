@@ -50,7 +50,8 @@ export async function importModelFile(db: Db, kind: ModelKind, file: File): Prom
   const data = await file.arrayBuffer();
   const bytes = new Uint8Array(data);
   if (bytes.length < 100_000) throw new Error('El archivo es demasiado pequeño para ser un modelo.');
-  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+  // Firma ZIP "PK\x03\x04" en los primeros bytes (algunos .task llevan un pequeño relleno inicial).
+  const isZip = bytes.subarray(0, 64).some((b, i, a) => b === 0x50 && a[i + 1] === 0x4b && a[i + 2] === 0x03 && a[i + 3] === 0x04);
   const isTflite = String.fromCharCode(bytes[4] ?? 0, bytes[5] ?? 0, bytes[6] ?? 0, bytes[7] ?? 0) === 'TFL3';
   if (kind === 'pose') {
     if (!isZip && !isTflite) {

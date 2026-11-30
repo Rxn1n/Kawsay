@@ -77,7 +77,8 @@ const CANDIDATES = {
 /** Comprueba que el archivo sea lo que dice ser. */
 function validate(buf, candidate) {
   if (buf.length < 200_000) return 'archivo demasiado pequeño';
-  const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
+  // Firma ZIP "PK\x03\x04" en los primeros bytes (algunos .task llevan un pequeño relleno inicial).
+  const isZip = buf.subarray(0, 64).includes(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
   const isTflite = buf.toString('latin1', 4, 8) === 'TFL3';
   const head = buf.subarray(0, 8).toString('hex');
   if (candidate.kind === 'task') {
