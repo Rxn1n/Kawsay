@@ -22,16 +22,6 @@ Kawsay es una app de nutrición y composición corporal **gratuita, open source 
 
 La primera vez que uses la foto de comida o el análisis corporal se descargan el motor de visión y el modelo (unos 10–20 MB). Después también funcionan sin conexión.
 
-## Publicar en GitHub Pages
-
-1. Sube el repositorio a GitHub (rama `main`), por ejemplo como `kawsay`. La app quedará en `https://TU_USUARIO.github.io/kawsay/`.
-2. En **Settings → Pages → Build and deployment**, elige **Source: GitHub Actions**.
-3. Cada push a `main` ejecuta `.github/workflows/deploy.yml`, que:
-   - instala dependencias y ejecuta las pruebas;
-   - descarga los modelos de MediaPipe (`npm run models`);
-   - compila con la ruta base correcta (`/<repo>/`) y publica `dist/`.
-
-No hace falta configurar nada más. Funciona tanto en `usuario.github.io/repo/` como con dominio propio.
 
 ## Desarrollo local
 
