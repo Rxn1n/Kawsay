@@ -77,11 +77,14 @@ const CANDIDATES = {
 /** Comprueba que el archivo sea lo que dice ser. */
 function validate(buf, candidate) {
   if (buf.length < 200_000) return 'archivo demasiado pequeño';
+  const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
+  const isTflite = buf.toString('latin1', 4, 8) === 'TFL3';
+  const head = buf.subarray(0, 8).toString('hex');
   if (candidate.kind === 'task') {
-    // Un .task de MediaPipe es un ZIP.
-    return buf[0] === 0x50 && buf[1] === 0x4b ? null : 'no es un paquete .task (ZIP)';
+    // Un .task de MediaPipe puede ser un ZIP (paquete clásico) o un FlatBuffer TFLite con los submodelos dentro.
+    return isZip || isTflite ? null : `no es un paquete .task de MediaPipe (cabecera ${head})`;
   }
-  if (buf.toString('latin1', 4, 8) !== 'TFL3') return 'no es un modelo TFLite';
+  if (!isTflite) return `no es un modelo TFLite (cabecera ${head})`;
   if (candidate.requireMetadata && !buf.includes('TFLITE_METADATA')) {
     return 'el modelo no incluye metadatos (MediaPipe los necesita para las etiquetas)';
   }

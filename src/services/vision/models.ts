@@ -50,13 +50,14 @@ export async function importModelFile(db: Db, kind: ModelKind, file: File): Prom
   const data = await file.arrayBuffer();
   const bytes = new Uint8Array(data);
   if (bytes.length < 100_000) throw new Error('El archivo es demasiado pequeño para ser un modelo.');
+  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+  const isTflite = String.fromCharCode(bytes[4] ?? 0, bytes[5] ?? 0, bytes[6] ?? 0, bytes[7] ?? 0) === 'TFL3';
   if (kind === 'pose') {
-    if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) {
+    if (!isZip && !isTflite) {
       throw new Error('Para la pose se necesita un paquete MediaPipe .task (p. ej. pose_landmarker_full.task).');
     }
   } else {
-    const tag = String.fromCharCode(bytes[4] ?? 0, bytes[5] ?? 0, bytes[6] ?? 0, bytes[7] ?? 0);
-    if (tag !== 'TFL3') throw new Error('El archivo no es un modelo TFLite.');
+    if (!isTflite) throw new Error('El archivo no es un modelo TFLite.');
     if (!new TextDecoder('latin1').decode(bytes).includes('TFLITE_METADATA')) {
       throw new Error('El modelo no incluye metadatos con etiquetas; MediaPipe no podrá usarlo.');
     }
