@@ -7,7 +7,7 @@ import {
 import type { BiologicalSex, BodyFatEstimate } from '../../core/types';
 import type { Db } from '../../db/db';
 import { fromPoseLandmarkerResult, measureSilhouette, type SilhouetteResult } from '../../vision/poseSilhouette';
-import { getPoseLandmarker } from './mediapipe';
+import { fallbackPoseToCpu, getPoseLandmarker } from './mediapipe';
 
 export interface BodyPhotoAnalysis {
   silhouette: SilhouetteResult;
@@ -27,8 +27,14 @@ export async function analyzeBodyPhoto(
   profile: { sex: BiologicalSex; heightCm: number },
   calibration: SilhouetteCalibration | null,
 ): Promise<BodyPhotoAnalysis> {
-  const landmarker = await getPoseLandmarker(db);
-  const result = landmarker.detect(image);
+  let result;
+  try {
+    result = (await getPoseLandmarker(db)).detect(image);
+  } catch (e) {
+    // Si la GPU del dispositivo falla al ejecutar el modelo, se reintenta una vez en CPU.
+    if (!fallbackPoseToCpu()) throw e;
+    result = (await getPoseLandmarker(db)).detect(image);
+  }
   try {
     const landmarks = result.landmarks[0] ?? [];
     const mpMask = result.segmentationMasks?.[0];

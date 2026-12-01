@@ -49,12 +49,15 @@ async function requireSource(db: Db, kind: ModelKind): Promise<ModelSource> {
   return source;
 }
 
+/** Tras un fallo de ejecución en GPU, la pose se carga solo en CPU durante el resto de la sesión. */
+let poseCpuOnly = false;
+
 export function getPoseLandmarker(db: Db): Promise<PoseLandmarker> {
   const cached = cache.get('pose') as Promise<PoseLandmarker> | undefined;
   if (cached) return cached;
   const promise = (async () => {
     const [fileset, source] = await Promise.all([getFileset(), requireSource(db, 'pose')]);
-    return withDelegateFallback((delegate) => {
+    const create = (delegate: 'GPU' | 'CPU') => {
       const options: PoseLandmarkerOptions = {
         baseOptions: baseOptions(source, delegate),
         runningMode: 'IMAGE',
@@ -64,11 +67,20 @@ export function getPoseLandmarker(db: Db): Promise<PoseLandmarker> {
         minPosePresenceConfidence: 0.5,
       };
       return PoseLandmarker.createFromOptions(fileset, options);
-    });
+    };
+    return poseCpuOnly ? create('CPU') : withDelegateFallback(create);
   })();
   promise.catch(() => cache.delete('pose'));
   cache.set('pose', promise);
   return promise;
+}
+
+/** Descarta la instancia de pose (GPU) y fuerza CPU en la siguiente carga. Devuelve false si ya estaba en CPU. */
+export function fallbackPoseToCpu(): boolean {
+  if (poseCpuOnly) return false;
+  poseCpuOnly = true;
+  releaseVisionModel('pose');
+  return true;
 }
 
 export function getFoodClassifier(db: Db): Promise<ImageClassifier> {
@@ -76,15 +88,16 @@ export function getFoodClassifier(db: Db): Promise<ImageClassifier> {
   if (cached) return cached;
   const promise = (async () => {
     const [fileset, source] = await Promise.all([getFileset(), requireSource(db, 'food')]);
-    return withDelegateFallback((delegate) => {
-      const options: ImageClassifierOptions = {
-        baseOptions: baseOptions(source, delegate),
-        runningMode: 'IMAGE',
-        maxResults: 6,
-        scoreThreshold: 0.02,
-      };
-      return ImageClassifier.createFromOptions(fileset, options);
-    });
+    // Siempre en CPU: el clasificador de comida es un modelo cuantizado (uint8) y con el
+    // delegado GPU MediaPipe entrega la salida en Float32, que su post-proceso rechaza
+    // ("TensorsDequantizationCalculator: Unsupported input tensor type: Float32").
+    const options: ImageClassifierOptions = {
+      baseOptions: baseOptions(source, 'CPU'),
+      runningMode: 'IMAGE',
+      maxResults: 6,
+      scoreThreshold: 0.02,
+    };
+    return ImageClassifier.createFromOptions(fileset, options);
   })();
   promise.catch(() => cache.delete('food'));
   cache.set('food', promise);
