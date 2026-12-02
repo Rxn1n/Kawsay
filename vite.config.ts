@@ -38,6 +38,11 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // La versión nueva toma el control en cuanto se instala (si no, en
+        // iPhone podía quedarse en espera indefinidamente).
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         // La app (JS, CSS, HTML, iconos) queda precacheada y funciona offline.
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         // Los modelos y el runtime WASM son grandes: se cachean al primer uso, no al instalar.
