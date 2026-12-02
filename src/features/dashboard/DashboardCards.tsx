@@ -4,6 +4,7 @@ import { Button, Card, Notice, NumberField, ProgressBar, confirmAction } from '.
 import { GOAL_LABELS } from '../../core/metabolism';
 import type { ISODate } from '../../core/types';
 import { db } from '../../db/db';
+import { describeError, resilient } from '../../db/resilience';
 import type { Meal } from '../../db/models';
 import { deleteMeal } from '../../db/repositories';
 import { formatKg, formatNumber, formatShortDate } from '../../lib/format';
@@ -81,7 +82,12 @@ export function MacroProgress({ consumed, target }: { consumed: Macros; target: 
 
 export function MealsTodayCard({ meals }: { meals: Meal[] }) {
   const remove = async (m: Meal) => {
-    if (confirmAction(`¿Quitar "${m.foodName}" de hoy?`)) await deleteMeal(db, m.id);
+    if (!confirmAction(`¿Quitar "${m.foodName}" de hoy?`)) return;
+    try {
+      await resilient(() => deleteMeal(db, m.id));
+    } catch (e) {
+      window.alert(describeError(e, 'No se pudo quitar la comida.'));
+    }
   };
   return (
     <Card title="Comidas de hoy" right={<Button label="Agregar" icon="plus" compact onClick={() => navigate('/food/search')} />}>
@@ -136,10 +142,10 @@ export function WeightCard({ today, todayWeightKg, weekAvgKg, weekAvgDeltaKg }: 
     setSaving(true);
     setError(null);
     try {
-      await logWeight(db, today, kg, today);
+      await resilient(() => logWeight(db, today, kg, today));
       setText('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo guardar el peso.');
+      setError(describeError(e, 'No se pudo guardar el peso.'));
     } finally {
       setSaving(false);
     }

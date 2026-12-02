@@ -38,7 +38,7 @@ export function Page({ children, title, back = true, footer, withTabBar = false 
       </main>
       {footer ? (
         <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg/95 backdrop-blur">
-          <div className="mx-auto max-w-xl px-5 pt-3">{footer}</div>
+          <div className="mx-auto flex max-w-xl flex-col gap-2 px-5 pt-3">{footer}</div>
         </div>
       ) : null}
     </div>

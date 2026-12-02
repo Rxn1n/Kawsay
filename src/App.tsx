@@ -1,10 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type ComponentType } from 'react';
 
+import { ErrorBoundary, GlobalErrorToast } from './components/ErrorBoundary';
 import { TabBar } from './components/TabBar';
 import { Loading, Notice, Page } from './components/ui';
 import { db } from './db/db';
 import { getProfile } from './db/repositories';
+import { watchConnection } from './db/resilience';
 import { initDatabase } from './db/seed';
 import { OnboardingProvider } from './features/onboarding/OnboardingContext';
 import { requestPersistentStorage } from './lib/platform';
@@ -86,6 +88,7 @@ export function App() {
       (e: unknown) => setState(e instanceof Error ? e : new Error(String(e))),
     );
     void requestPersistentStorage();
+    return watchConnection(db);
   }, []);
 
   if (state === 'loading') return <Loading message="Preparando tus datos…" />;
@@ -100,8 +103,11 @@ export function App() {
     );
   }
   return (
-    <OnboardingProvider>
-      <Router />
-    </OnboardingProvider>
+    <ErrorBoundary>
+      <OnboardingProvider>
+        <Router />
+      </OnboardingProvider>
+      <GlobalErrorToast />
+    </ErrorBoundary>
   );
 }

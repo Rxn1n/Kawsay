@@ -6,6 +6,7 @@ import { todayLocalISODate } from '../core/dateUtils';
 import { GOAL_LABELS } from '../core/metabolism';
 import type { ActivityLevel, Goal } from '../core/types';
 import { db } from '../db/db';
+import { describeError, resilient } from '../db/resilience';
 import { EstimateResultCard, ManualEstimateForm } from '../features/body/ManualEstimateForm';
 import { computeManualEstimate, type ManualEstimateResult } from '../features/body/manualEstimate';
 import { draftToInput, useOnboarding, validateBasics, type BodyFatMode } from '../features/onboarding/OnboardingContext';
@@ -192,17 +193,24 @@ export function GoalStep() {
     setSaving(true);
     setError(null);
     try {
-      await completeOnboarding(db, input, todayLocalISODate());
+      await resilient(() => completeOnboarding(db, input, todayLocalISODate()));
       reset();
       navigate('/', { replace: true });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo guardar tu plan.');
+      setError(describeError(e, 'No se pudo guardar tu plan.'));
       setSaving(false);
     }
   };
 
   return (
-    <Page footer={<Button label="Crear mi plan" disabled={!plan} loading={saving} onClick={() => void create()} />}>
+    <Page
+      footer={
+        <>
+          {error ? <Notice tone="error" text={error} /> : null}
+          <Button label="Crear mi plan" disabled={!plan} loading={saving} onClick={() => void create()} />
+        </>
+      }
+    >
       <StepHeader step={4} title="¿Cuál es tu objetivo?" subtitle="Podrás cambiarlo cuando quieras desde Ajustes." />
       <div className="flex flex-col gap-2" role="radiogroup">
         {GOALS.map((g) => (
@@ -227,7 +235,6 @@ export function GoalStep() {
           ))}
         </Card>
       ) : null}
-      {error ? <Notice tone="error" text={error} /> : null}
     </Page>
   );
 }

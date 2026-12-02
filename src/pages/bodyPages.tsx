@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Button, Card, Loading, Notice, Page, Spinner } from '../components/ui';
 import { todayLocalISODate } from '../core/dateUtils';
 import { db } from '../db/db';
+import { describeError, resilient } from '../db/resilience';
 import { getLatestCalibration } from '../db/repositories';
 import { EstimateResultCard, ManualEstimateForm } from '../features/body/ManualEstimateForm';
 import { EMPTY_MANUAL_FORM, computeManualEstimate, type ManualForm, type ManualMode } from '../features/body/manualEstimate';
@@ -49,25 +50,34 @@ export function BodyManual() {
     setError(null);
     try {
       const v = result.value;
-      await saveBodyEstimate(
-        db,
-        v.estimate,
-        { neckCm: v.neckCm ?? null, waistCm: v.waistCm ?? null, hipCm: v.hipCm ?? null, knownSource: v.knownSource ?? null, visualReferenceId: v.visualReferenceId ?? null },
-        today,
+      await resilient(() =>
+        saveBodyEstimate(
+          db,
+          v.estimate,
+          { neckCm: v.neckCm ?? null, waistCm: v.waistCm ?? null, hipCm: v.hipCm ?? null, knownSource: v.knownSource ?? null, visualReferenceId: v.visualReferenceId ?? null },
+          today,
+        ),
       );
       goBack('/body');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo guardar.');
+      setError(describeError(e));
       setSaving(false);
     }
   };
 
   return (
-    <Page title={TITLES[mode]} footer={<Button label="Guardar evaluación" disabled={!result.value} loading={saving} onClick={() => void save()} />}>
+    <Page
+      title={TITLES[mode]}
+      footer={
+        <>
+          {error ? <Notice tone="error" text={error} /> : null}
+          <Button label="Guardar evaluación" disabled={!result.value} loading={saving} onClick={() => void save()} />
+        </>
+      }
+    >
       <ManualEstimateForm mode={mode} sex={ctx.profile.sex} form={form} onChange={(p) => setForm((f) => ({ ...f, ...p }))} />
       {mode === 'tape' ? <Notice text="Si hoy también analizaste una foto, esta medición calibrará automáticamente tus próximas fotos." /> : null}
       <EstimateResultCard result={result} weightKg={ctx.weightKg} />
-      {error ? <Notice tone="error" text={error} /> : null}
     </Page>
   );
 }
@@ -140,18 +150,21 @@ export function BodyPhoto() {
   const save = async () => {
     if (!analysis?.estimate) return;
     setSaving(true);
+    setError(null);
     try {
       const { circumferences, ...estimate } = analysis.estimate;
-      await saveBodyEstimate(
-        db,
-        estimate,
-        { neckCm: circumferences.neckCm, waistCm: circumferences.waistCm, hipCm: circumferences.hipCm, notes: 'Estimación por foto (circunferencias aproximadas)' },
-        today,
+      await resilient(() =>
+        saveBodyEstimate(
+          db,
+          estimate,
+          { neckCm: circumferences.neckCm, waistCm: circumferences.waistCm, hipCm: circumferences.hipCm, notes: 'Estimación por foto (circunferencias aproximadas)' },
+          today,
+        ),
       );
       discard();
       goBack('/body');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo guardar.');
+      setError(describeError(e));
       setSaving(false);
     }
   };

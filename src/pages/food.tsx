@@ -5,6 +5,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { Button, Card, Chip, Loading, Notice, NumberField, Page, Spinner, TextField } from '../components/ui';
 import { todayLocalISODate } from '../core/dateUtils';
 import { db } from '../db/db';
+import { describeError, resilient } from '../db/resilience';
 import type { EntryMethod, Food, MealType } from '../db/models';
 import { addMeal, getFoodById, insertFood, markFoodUsed, searchFoods, setFavorite, validateNewFood, type NewFood } from '../db/repositories';
 import { BarcodeScanner, scanBarcodeFromFile } from '../features/food/BarcodeScanner';
@@ -17,6 +18,7 @@ import { navigate, to, useRoute } from '../router';
 import { lookupBarcode, matchPredictions, type BarcodeLookupResult, type FoodSuggestion } from '../services/foodLookup';
 import { isValidGtin, normalizeBarcode } from '../services/openFoodFacts';
 import { classifyFood } from '../services/vision/foodRecognition';
+import { releaseVisionModel } from '../services/vision/mediapipe';
 
 const isMealType = (v: unknown): v is MealType => typeof v === 'string' && (MEAL_TYPES as readonly string[]).includes(v);
 
@@ -75,9 +77,11 @@ export function FoodSearch() {
       ) : foods.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-10">
           <p className="text-center text-sm text-muted">No hay resultados para “{query}” en el catálogo local.</p>
-          <button type="button" className="tap text-sm font-semibold text-accent" onClick={() => navigate(to('/food/create', { name: query }))}>
-            Crear “{query}”
-          </button>
+          <div className="flex w-full flex-col gap-2">
+            <Button label="Registrar solo las calorías" icon="flash" onClick={() => navigate(to('/food/quick', { name: query, mealType: params.get('mealType') }))} />
+            <Button label={`Crear “${query}” con su tabla nutricional`} variant="secondary" onClick={() => navigate(to('/food/create', { name: query }))} />
+          </div>
+          <p className="text-center text-xs text-muted">O prueba con otra palabra: arroz, pollo, papa, huevo…</p>
         </div>
       ) : (
         <ul className="divide-y divide-line">
@@ -161,7 +165,7 @@ export function FoodPortion() {
     setError(null);
     const confidence = params.get('confidence') ? Number(params.get('confidence')) : null;
     try {
-      await addMeal(db, {
+      const meal = {
         date: todayLocalISODate(),
         mealType,
         foodId: food.id,
@@ -174,17 +178,27 @@ export function FoodPortion() {
         fatG: n.fatG,
         entryMethod: ENTRY_BY_SOURCE[params.get('source') ?? ''] ?? 'search',
         mlConfidence: confidence !== null && confidence >= 0 && confidence <= 1 ? confidence : null,
-      });
-      await markFoodUsed(db, food.id);
+      } as const;
+      await resilient(() => addMeal(db, meal));
+      // Solo ordena favoritos/frecuentes: si falla no debe impedir el registro.
+      await resilient(() => markFoodUsed(db, food.id)).catch(() => undefined);
       navigate('/', { replace: true });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo guardar.');
+      setError(describeError(e));
       setSaving(false);
     }
   };
 
   return (
-    <Page title="Porción" footer={<Button label={valid ? `Agregar ${n.kcal} kcal` : 'Agregar'} disabled={!valid} loading={saving} onClick={() => void save()} />}>
+    <Page
+      title="Porción"
+      footer={
+        <>
+          {error ? <Notice tone="error" text={error} /> : null}
+          <Button label={valid ? `Agregar ${n.kcal} kcal` : 'Escribe la cantidad'} disabled={!valid} loading={saving} onClick={() => void save()} />
+        </>
+      }
+    >
       <div className="flex flex-col gap-1">
         <h2 className="text-xl font-bold text-ink">{food.name}</h2>
         {food.brand ? <p className="text-sm text-muted">{food.brand}</p> : null}
@@ -204,7 +218,7 @@ export function FoodPortion() {
             {food.portions.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {food.portions.map((p) => (
-                  <Chip key={p.label} label={`${p.label} (${formatNumber(p.grams)} g)`} selected={portionLabel === p.label && grams === p.grams} onClick={() => setGrams(p.grams, p.label)} />
+                  <Chip key={p.label} label={p.label === `${formatNumber(p.grams)} g` ? p.label : `${p.label} (${formatNumber(p.grams)} g)`} selected={portionLabel === p.label && grams === p.grams} onClick={() => setGrams(p.grams, p.label)} />
                 ))}
               </div>
             ) : null}
@@ -238,7 +252,6 @@ export function FoodPortion() {
       <Card title={`Aporte: ${n.kcal} kcal`}>
         <MacroTargetsRow proteinG={n.proteinG} carbsG={n.carbsG} fatG={n.fatG} />
       </Card>
-      {error ? <Notice tone="error" text={error} /> : null}
     </Page>
   );
 }
@@ -259,7 +272,12 @@ export function FoodBarcode() {
     lock.current = true;
     setBusyCode(code);
     setFailure(null);
-    const result = await lookupBarcode(db, code);
+    const result: BarcodeLookupResult = await resilient(() => lookupBarcode(db, code), { timeoutMs: 25000 }).catch((e: unknown) => ({
+      status: 'error' as const,
+      barcode: code,
+      message: describeError(e, 'No se pudo buscar el producto.'),
+      canCreate: true,
+    }));
     setBusyCode(null);
     if (result.status === 'found') {
       navigate(to('/food/portion', { foodId: result.food.id, source: result.source }), { replace: true });
@@ -334,6 +352,10 @@ export function FoodPhoto() {
   const [suggestions, setSuggestions] = useState<FoodSuggestion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // El modelo ocupa mucha memoria; en iPhone conviene liberarlo al salir para
+  // que Safari no cierre otros procesos (como el de la base de datos).
+  useEffect(() => () => releaseVisionModel('food'), []);
+
   const analyze = async (photo: CapturedPhoto) => {
     setAnalyzing(true);
     setError(null);
@@ -351,7 +373,7 @@ export function FoodPhoto() {
     if (s.match) {
       navigate(to('/food/portion', { foodId: s.match.id, source: 'photo', confidence: s.prediction.score.toFixed(3) }), { replace: true });
     } else {
-      navigate(to('/food/search', { q: s.translated.translated ? s.translated.query : '' }), { replace: true });
+      navigate(to('/food/search', { q: s.translated.query || s.prediction.label }), { replace: true });
     }
   };
 
@@ -451,16 +473,24 @@ export function FoodCreate() {
     setSaving(true);
     setError(null);
     try {
-      const id = await insertFood(db, food);
+      const id = await resilient(() => insertFood(db, food));
       navigate(to('/food/portion', { foodId: id }), { replace: true });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e));
       setSaving(false);
     }
   };
 
   return (
-    <Page title="Crear alimento" footer={<Button label="Guardar alimento" loading={saving} onClick={() => void save()} />}>
+    <Page
+      title="Crear alimento"
+      footer={
+        <>
+          {error ? <Notice tone="error" text={error} /> : null}
+          <Button label="Guardar alimento" loading={saving} onClick={() => void save()} />
+        </>
+      }
+    >
       <Notice text="Copia los valores de la tabla nutricional del envase, siempre por 100 g." />
       <Card title="Producto">
         <TextField label="Nombre" value={name} onChange={setName} placeholder="Yogur de fresa" />
@@ -477,7 +507,6 @@ export function FoodCreate() {
       <Card title="Porción habitual (opcional)">
         <NumberField label="Gramos por porción" value={serving} onChange={setServing} suffix="g" placeholder="150" />
       </Card>
-      {error ? <Notice tone="error" text={error} /> : null}
     </Page>
   );
 }
@@ -485,12 +514,13 @@ export function FoodCreate() {
 // ───────────────────────────── Registro rápido ─────────────────────────────
 
 export function FoodQuick() {
-  const [name, setName] = useState('');
+  const { query: params } = useRoute();
+  const [name, setName] = useState(params.get('name') ?? '');
   const [kcal, setKcal] = useState('');
   const [protein, setProtein] = useState('');
   const [carbs, setCarbs] = useState('');
   const [fat, setFat] = useState('');
-  const [mealType, setMealType] = useState<MealType>(defaultMealType());
+  const [mealType, setMealType] = useState<MealType>(isMealType(params.get('mealType')) ? (params.get('mealType') as MealType) : defaultMealType());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const optional = (t: string) => (t.trim() === '' ? 0 : parseDecimal(t));
@@ -505,7 +535,7 @@ export function FoodQuick() {
     setSaving(true);
     setError(null);
     try {
-      await addMeal(db, {
+      await resilient(() => addMeal(db, {
         date: todayLocalISODate(),
         mealType,
         foodId: null,
@@ -516,16 +546,24 @@ export function FoodQuick() {
         carbsG: c,
         fatG: f,
         entryMethod: 'quick_add',
-      });
+      }));
       navigate('/', { replace: true });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e));
       setSaving(false);
     }
   };
 
   return (
-    <Page title="Registro rápido" footer={<Button label="Agregar" loading={saving} onClick={() => void save()} />}>
+    <Page
+      title="Registro rápido"
+      footer={
+        <>
+          {error ? <Notice tone="error" text={error} /> : null}
+          <Button label="Agregar" loading={saving} onClick={() => void save()} />
+        </>
+      }
+    >
       <MealTypePicker value={mealType} onChange={setMealType} />
       <Card title="¿Qué comiste?">
         <TextField label="Descripción (opcional)" value={name} onChange={setName} placeholder="Almuerzo en restaurante" />
@@ -536,7 +574,6 @@ export function FoodQuick() {
         <NumberField label="Carbohidratos" value={carbs} onChange={setCarbs} suffix="g" />
         <NumberField label="Grasas" value={fat} onChange={setFat} suffix="g" />
       </Card>
-      {error ? <Notice tone="error" text={error} /> : null}
     </Page>
   );
 }
