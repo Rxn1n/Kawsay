@@ -19,6 +19,8 @@ export interface Band {
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+/** Número con coma decimal para los textos. */
+const es1 = (n: number) => String(round1(n)).replace('.', ',');
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /** Error típico de la estimación por IMC (puntos de %). */
@@ -149,19 +151,19 @@ export function recommend(p: { sex: BiologicalSex; heightCm: number; weightKg: n
   if (bmiValue < 18.5) {
     goal = 'bulk';
     title = 'Ganar peso (volumen)';
-    reason = `Tu IMC (${round1(bmiValue)}) está por debajo de lo saludable. Ganar masa muscular con un superávit moderado es lo prioritario.`;
+    reason = `Tu IMC (${es1(bmiValue)}) está por debajo de lo saludable. Ganar masa muscular con un superávit moderado es lo prioritario.`;
   } else if (p.bodyFatPct > target.high + 3) {
     goal = 'cut';
     title = 'Bajar grasa (definición)';
-    reason = `Tu % graso (${round1(p.bodyFatPct)} %) está por encima del rango recomendado (${target.low}–${target.high} %). Un déficit moderado te acercará a él sin perder músculo.`;
+    reason = `Tu % graso (${es1(p.bodyFatPct)} %) está por encima del rango recomendado (${target.low}–${target.high} %). Un déficit moderado te acercará a él sin perder músculo.`;
   } else if (p.bodyFatPct < target.low - 1) {
     goal = 'bulk';
     title = 'Ganar músculo (volumen)';
-    reason = `Ya estás muy definido (${round1(p.bodyFatPct)} %). Un superávit pequeño te permitirá ganar músculo con poca grasa.`;
+    reason = `Ya estás muy definido (${es1(p.bodyFatPct)} %). Un superávit pequeño te permitirá ganar músculo con poca grasa.`;
   } else {
     goal = 'maintain';
     title = 'Mantener y recomponer';
-    reason = `Estás en un rango saludable (${round1(p.bodyFatPct)} %). Comer en mantenimiento y entrenar fuerza mejora tu composición sin dietas extremas.`;
+    reason = `Estás en un rango saludable (${es1(p.bodyFatPct)} %). Comer en mantenimiento y entrenar fuerza mejora tu composición sin dietas extremas.`;
   }
 
   const targetKg = goal === 'cut' ? max : goal === 'bulk' ? Math.max(min, p.weightKg * 1.05) : p.weightKg;

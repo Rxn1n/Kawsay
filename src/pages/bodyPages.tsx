@@ -245,9 +245,11 @@ export function BodyPhoto() {
               <img src={photo.previewUrl} alt="Tu foto con las líneas de medición" className="h-full w-full object-cover" />
               {analysis?.silhouette.guides ? <GuideOverlay guides={analysis.silhouette.guides} /> : null}
             </div>
-            <p className="text-center text-xs text-muted">
-              Líneas: <span className="text-protein">cuello</span> · <span className="text-carbs">cintura</span> · <span className="text-fat">cadera</span>
-            </p>
+            {analysis?.silhouette.guides ? (
+              <p className="text-center text-xs text-muted">
+                Líneas: <span className="text-protein">cuello</span> · <span className="text-carbs">cintura</span> · <span className="text-fat">cadera</span>
+              </p>
+            ) : null}
             {analysis?.silhouette.issues.map((i) => (
               <Notice key={i.code} tone="warn" text={i.message} />
             ))}

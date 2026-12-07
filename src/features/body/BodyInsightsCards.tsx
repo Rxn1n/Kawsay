@@ -54,7 +54,7 @@ export function CompositionCard({ ctx, active }: { ctx: PlanContext; active: Bod
   const { profile, weightKg, age } = ctx;
   const fallback = bmiEstimate({ sex: profile.sex, age, heightCm: profile.heightCm, weightKg });
   const pct = ctx.bodyFatPct ?? active?.bodyFatPct ?? fallback.bodyFatPct;
-  const estimatedOnly = !active;
+  const estimatedOnly = !active || active.method === 'bmi_estimate';
   const low = active?.lowPct ?? fallback.lowPct;
   const high = active?.highPct ?? fallback.highPct;
   const band = bodyFatBand(pct, profile.sex);
