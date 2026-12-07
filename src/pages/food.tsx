@@ -115,7 +115,11 @@ export function FoodSearch() {
           ) : (
             <EmptyState emoji="🔎" title={`No encontré “${trimmed}” en el catálogo`} text="Igual puedo estimar sus calorías si me dices qué tipo de comida es." />
           )}
-          <Card title={`¿Qué tipo de comida es “${trimmed}”?`} emoji="✨" subtitle="Calculo un aproximado y luego ajustas la porción">
+          <Card
+            title={foods && foods.length > 0 ? '¿No es lo que buscas?' : `¿Qué tipo de comida es “${trimmed}”?`}
+            emoji="✨"
+            subtitle={foods && foods.length > 0 ? `Estima “${trimmed}” por su tipo de comida` : 'Calculo un aproximado y luego ajustas la porción'}
+          >
             {estimateFor === trimmed || !foods || foods.length === 0 ? (
               <CategoryGrid compact onPick={(key) => void estimate(key, trimmed)} />
             ) : (
