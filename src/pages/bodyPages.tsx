@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-import { Button, Card, Loading, Notice, Page, Spinner } from '../components/ui';
+import { Button, Card, Loading, Notice, Page, Pill, Spinner } from '../components/ui';
+import { BodyFatScale } from '../features/body/BodyInsightsCards';
+import { bmiEstimate, bodyFatBand } from '../features/body/insights';
 import { todayLocalISODate } from '../core/dateUtils';
 import { db } from '../db/db';
 import { describeError, resilient } from '../db/resilience';
@@ -15,6 +17,7 @@ import { goBack, navigate, useRoute } from '../router';
 import { saveBodyEstimate } from '../services/bodyService';
 import { loadPlanContext } from '../services/planService';
 import { analyzeBodyPhoto, type BodyPhotoAnalysis } from '../services/vision/bodyAnalysis';
+import { releaseVisionModel } from '../services/vision/mediapipe';
 import type { GuideLine } from '../vision/poseSilhouette';
 
 // ───────────────────────────── Métodos manuales ─────────────────────────────
@@ -118,6 +121,9 @@ export function BodyPhoto() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Libera la memoria del modelo de pose al salir (importante en iPhone).
+  useEffect(() => () => releaseVisionModel('pose'), []);
+
   if (!data) return <Loading />;
   const { ctx, calibration } = data;
   if (!ctx) {
@@ -134,17 +140,33 @@ export function BodyPhoto() {
     setError(null);
     try {
       setAnalysis(await analyzeBodyPhoto(db, p.canvas, { sex: ctx.profile.sex, heightCm: ctx.profile.heightCm }, calibration));
-      setStep('result');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo analizar la foto.');
-      setStep('camera');
+      // Sin persona detectable o error del modelo: igual mostramos una estimación alternativa.
+      setAnalysis(null);
+      setError(describeError(e, 'No se pudo analizar la foto.'));
     }
+    setStep('result');
   };
 
   // La foto solo existe en memoria: se descarta al repetir o al salir.
   const discard = () => {
     setPhoto(null);
     setAnalysis(null);
+  };
+
+  const fallback = bmiEstimate({ sex: ctx.profile.sex, age: ctx.age, heightCm: ctx.profile.heightCm, weightKg: ctx.weightKg });
+
+  const saveFallback = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await resilient(() => saveBodyEstimate(db, fallback, { notes: 'Estimación por IMC, edad y sexo (Deurenberg)' }, today));
+      discard();
+      goBack('/body');
+    } catch (e) {
+      setError(describeError(e));
+      setSaving(false);
+    }
   };
 
   const save = async () => {
@@ -217,27 +239,44 @@ export function BodyPhoto() {
           </div>
         ) : null}
 
-        {step === 'result' && photo && analysis ? (
+        {step === 'result' && photo ? (
           <div className="flex flex-col gap-4">
-            <div className="relative overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: `${photo.canvas.width} / ${photo.canvas.height}` }}>
+            <div className="relative mx-auto w-2/3 overflow-hidden rounded-3xl bg-black" style={{ aspectRatio: `${photo.canvas.width} / ${photo.canvas.height}` }}>
               <img src={photo.previewUrl} alt="Tu foto con las líneas de medición" className="h-full w-full object-cover" />
-              {analysis.silhouette.guides ? <GuideOverlay guides={analysis.silhouette.guides} /> : null}
+              {analysis?.silhouette.guides ? <GuideOverlay guides={analysis.silhouette.guides} /> : null}
             </div>
             <p className="text-center text-xs text-muted">
               Líneas: <span className="text-protein">cuello</span> · <span className="text-carbs">cintura</span> · <span className="text-fat">cadera</span>
             </p>
-            {analysis.silhouette.issues.map((i) => (
+            {analysis?.silhouette.issues.map((i) => (
               <Notice key={i.code} tone="warn" text={i.message} />
             ))}
-            {analysis.error ? <Notice tone="error" text={analysis.error} /> : null}
-            {analysis.estimate ? (
-              <Card title="Estimación por foto">
+            {analysis?.error ? <Notice tone="error" text={analysis.error} /> : null}
+            {!analysis?.estimate ? (
+              <Card title="Igual te doy un estimado" emoji="🧭" tone="sun" subtitle="No pude medir tu silueta con esta foto">
+                <div className="flex items-end gap-2">
+                  <span className="text-4xl font-bold text-ink">{formatNumber(fallback.bodyFatPct, 1)} %</span>
+                  <span className="pb-1.5 text-sm text-muted">
+                    rango {formatNumber(fallback.lowPct, 1)}–{formatNumber(fallback.highPct, 1)} %
+                  </span>
+                </div>
+                <BodyFatScale pct={fallback.bodyFatPct} sex={ctx.profile.sex} low={fallback.lowPct} high={fallback.highPct} />
+                <p className="text-sm leading-5 text-ink/90">
+                  Calculado con tu IMC, edad y sexo ({bodyFatBand(fallback.bodyFatPct, ctx.profile.sex).label.toLowerCase()}). Es menos preciso que una foto o una cinta, pero sirve para empezar.
+                </p>
+                <Button label="Guardar esta estimación" variant="secondary" loading={saving} onClick={() => void saveFallback()} />
+                <p className="text-xs leading-4 text-muted">Para que la foto funcione: cuerpo entero de cabeza a pies, de frente, brazos separados, ropa ajustada y buena luz.</p>
+              </Card>
+            ) : null}
+            {analysis?.estimate ? (
+              <Card title="Estimación por foto" emoji="📸" tone="accent" right={<Pill tone={bodyFatBand(analysis.estimate.bodyFatPct, ctx.profile.sex).tone} text={bodyFatBand(analysis.estimate.bodyFatPct, ctx.profile.sex).label} />}>
                 <div className="flex items-end gap-2">
                   <span className="text-4xl font-bold text-accent">{formatNumber(analysis.estimate.bodyFatPct, 1)} %</span>
                   <span className="pb-1.5 text-sm text-muted">
                     rango {formatNumber(analysis.estimate.lowPct, 1)}–{formatNumber(analysis.estimate.highPct, 1)} %
                   </span>
                 </div>
+                <BodyFatScale pct={analysis.estimate.bodyFatPct} sex={ctx.profile.sex} low={analysis.estimate.lowPct} high={analysis.estimate.highPct} />
                 <p className="text-sm text-ink">
                   Circunferencias aproximadas: cuello {formatNumber(analysis.estimate.circumferences.neckCm, 1)} · cintura{' '}
                   {formatNumber(analysis.estimate.circumferences.waistCm, 1)}
@@ -247,9 +286,10 @@ export function BodyPhoto() {
                   Una foto frontal no ve la profundidad del cuerpo, por eso el rango es amplio (±{formatNumber(analysis.estimate.uncertaintyPct, 1)} puntos).
                   {calibration ? ' Calibrada con tus medidas de cinta.' : ' Una medición con cinta lo reduce.'}
                 </p>
-                <Button label="Guardar evaluación" loading={saving} onClick={() => void save()} />
+                <Button label="Guardar y ver recomendaciones" loading={saving} onClick={() => void save()} />
               </Card>
             ) : null}
+            {error ? <Notice tone="error" text={error} /> : null}
             <Button
               label="Repetir foto"
               variant="secondary"
@@ -259,7 +299,10 @@ export function BodyPhoto() {
                 setStep('camera');
               }}
             />
-            <Button label="Usar medidas con cinta" variant="ghost" onClick={() => navigate('/body/manual?mode=tape', { replace: true })} />
+            <div className="grid grid-cols-2 gap-2">
+              <Button label="Comparar siluetas" variant="ghost" compact onClick={() => navigate('/body/manual?mode=visual', { replace: true })} />
+              <Button label="Medir con cinta" variant="ghost" compact onClick={() => navigate('/body/manual?mode=tape', { replace: true })} />
+            </div>
           </div>
         ) : null}
       </ModelGate>

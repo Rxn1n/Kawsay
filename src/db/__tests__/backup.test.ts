@@ -1,5 +1,6 @@
 import { BackupError, countBackupRows, createBackup, parseBackup, resetAllData, restoreBackup } from '../backup';
 import { getLatestWeight, getProfile, saveNewProfile, searchFoods, setFavorite, upsertWeight } from '../repositories';
+import { DISHES } from '../../data/dishes';
 import { createInitializedDb } from '../testing/testDb';
 
 async function seedUserData() {
@@ -18,14 +19,14 @@ describe('Respaldo JSON', () => {
   test('exportar → borrar → importar recupera los datos', async () => {
     const db = await seedUserData();
     const backup = parseBackup(JSON.stringify(await createBackup(db)));
-    expect(countBackupRows(backup)).toBe(22); // 20 alimentos + perfil + peso
+    expect(countBackupRows(backup)).toBe(22 + DISHES.length); // 20 alimentos + platos + perfil + peso
 
     await resetAllData(db);
     expect(await getProfile(db)).toBeNull();
-    expect(await searchFoods(db, '')).toHaveLength(20); // catálogo resembrado
+    expect(await searchFoods(db, '', 1000)).toHaveLength(20 + DISHES.length); // catálogo resembrado
 
     const { rows } = await restoreBackup(db, backup);
-    expect(rows).toBe(22);
+    expect(rows).toBe(22 + DISHES.length);
     expect((await getProfile(db))?.goal).toBe('bulk');
     expect((await getLatestWeight(db))?.weightKg).toBe(75.3);
     expect((await searchFoods(db, 'arroz'))[0]?.isFavorite).toBe(true);
@@ -53,6 +54,6 @@ describe('Respaldo JSON', () => {
     const db = await seedUserData();
     const backup = await createBackup(db);
     backup.tables.weight_logs[0]!['columna_rara'] = 'x';
-    await expect(restoreBackup(db, backup)).resolves.toEqual({ rows: 22 });
+    await expect(restoreBackup(db, backup)).resolves.toEqual({ rows: 22 + DISHES.length });
   });
 });

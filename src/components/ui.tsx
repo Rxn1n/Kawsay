@@ -18,16 +18,16 @@ interface PageProps {
 
 export function Page({ children, title, back = true, footer, withTabBar = false }: PageProps) {
   return (
-    <div className="flex min-h-dvh flex-col bg-bg">
+    <div className="flex min-h-dvh flex-col">
       {title ? (
-        <header className="pt-safe sticky top-0 z-20 border-b border-line/60 bg-bg/90 backdrop-blur">
+        <header className="pt-safe sticky top-0 z-20 border-b border-line/60 bg-bg/80 backdrop-blur-xl">
           <div className="flex h-12 items-center gap-2 px-3">
             {back ? (
               <button type="button" onClick={() => goBack()} className="tap -ml-1 p-2 text-ink" aria-label="Volver">
                 <Icon name="back" />
               </button>
             ) : null}
-            <h1 className="truncate text-base font-semibold text-ink">{title}</h1>
+            <h1 className="truncate text-[17px] font-semibold text-ink">{title}</h1>
           </div>
         </header>
       ) : (
@@ -37,7 +37,7 @@ export function Page({ children, title, back = true, footer, withTabBar = false 
         {children}
       </main>
       {footer ? (
-        <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg/95 backdrop-blur">
+        <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line/70 bg-bg/85 backdrop-blur-xl">
           <div className="mx-auto flex max-w-xl flex-col gap-2 px-5 pt-3">{footer}</div>
         </div>
       ) : null}
@@ -50,7 +50,7 @@ export function Page({ children, title, back = true, footer, withTabBar = false 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-ink',
+  primary: 'bg-accent text-accent-ink shadow-lg shadow-accent/20',
   secondary: 'bg-elevated border border-line text-ink',
   ghost: 'bg-transparent text-accent',
   danger: 'bg-transparent border border-danger text-danger',
@@ -75,7 +75,7 @@ export function Button({ label, onClick, variant = 'primary', disabled, loading,
       onClick={onClick}
       disabled={inactive}
       aria-busy={loading || undefined}
-      className={`tap flex items-center justify-center gap-2 rounded-xl font-semibold ${compact ? 'px-3 py-2 text-sm' : 'w-full px-5 py-3.5 text-base'} ${VARIANT[variant]} ${inactive ? 'opacity-40' : 'active:opacity-80'} ${className}`}
+      className={`tap flex items-center justify-center gap-2 rounded-2xl font-semibold transition-transform active:scale-[0.98] ${compact ? 'px-3.5 py-2 text-sm' : 'w-full px-5 py-3.5 text-base'} ${VARIANT[variant]} ${inactive ? 'opacity-40' : 'active:opacity-80'} ${className}`}
     >
       {loading ? <Spinner small /> : icon ? <Icon name={icon} size={compact ? 16 : 20} /> : null}
       <span>{label}</span>
@@ -85,17 +85,90 @@ export function Button({ label, onClick, variant = 'primary', disabled, loading,
 
 // ───────────────────────────── Contenedores ─────────────────────────────
 
-export function Card({ title, right, children }: { title?: string; right?: ReactNode; children: ReactNode }) {
+interface CardProps {
+  title?: string;
+  /** Emoji o icono junto al título. */
+  emoji?: string;
+  subtitle?: string;
+  right?: ReactNode;
+  children: ReactNode;
+  /** Fondo con degradado de color (tarjetas destacadas). */
+  tone?: 'plain' | 'accent' | 'sun' | 'sky' | 'coral' | 'violet';
+  className?: string;
+}
+
+const CARD_TONE: Record<NonNullable<CardProps['tone']>, string> = {
+  plain: 'bg-card',
+  accent: 'bg-linear-to-br from-accent/18 via-card to-card',
+  sun: 'bg-linear-to-br from-sun/15 via-card to-card',
+  sky: 'bg-linear-to-br from-sky/15 via-card to-card',
+  coral: 'bg-linear-to-br from-coral/15 via-card to-card',
+  violet: 'bg-linear-to-br from-violet/15 via-card to-card',
+};
+
+export function Card({ title, emoji, subtitle, right, children, tone = 'plain', className = '' }: CardProps) {
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
+    <section className={`animate-rise flex flex-col gap-3 rounded-3xl border border-line/70 p-4 shadow-xl shadow-black/20 ${CARD_TONE[tone]} ${className}`}>
       {title || right ? (
         <div className="flex items-center justify-between gap-3">
-          {title ? <h2 className="text-base font-semibold text-ink">{title}</h2> : <span />}
+          {title ? (
+            <div className="flex min-w-0 items-center gap-2.5">
+              {emoji ? <EmojiBadge emoji={emoji} /> : null}
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-semibold text-ink">{title}</h2>
+                {subtitle ? <p className="truncate text-xs text-muted">{subtitle}</p> : null}
+              </div>
+            </div>
+          ) : (
+            <span />
+          )}
           {right}
         </div>
       ) : null}
       {children}
     </section>
+  );
+}
+
+export function EmojiBadge({ emoji, size = 'md' }: { emoji: string; size?: 'sm' | 'md' | 'lg' }) {
+  const cls = size === 'lg' ? 'h-14 w-14 text-3xl rounded-2xl' : size === 'sm' ? 'h-8 w-8 text-base rounded-xl' : 'h-10 w-10 text-xl rounded-2xl';
+  return (
+    <span className={`flex shrink-0 items-center justify-center bg-elevated ${cls}`} aria-hidden>
+      {emoji}
+    </span>
+  );
+}
+
+export function Pill({ text, tone = 'muted' }: { text: string; tone?: 'muted' | 'accent' | 'sun' | 'coral' | 'sky' | 'violet' }) {
+  const cls = {
+    muted: 'bg-elevated text-muted',
+    accent: 'bg-accent/15 text-accent',
+    sun: 'bg-sun/15 text-sun',
+    coral: 'bg-coral/15 text-coral',
+    sky: 'bg-sky/15 text-sky',
+    violet: 'bg-violet/15 text-violet',
+  }[tone];
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`}>{text}</span>;
+}
+
+export function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+  return (
+    <div className="flex flex-col rounded-2xl bg-elevated/80 p-3">
+      <span className="text-xs text-muted">{label}</span>
+      <span className="text-xl font-bold text-ink" style={tone ? { color: tone } : undefined}>{value}</span>
+      {sub ? <span className="text-xs text-muted">{sub}</span> : null}
+    </div>
+  );
+}
+
+export function EmptyState({ emoji, title, text, action }: { emoji: string; title: string; text?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-6 text-center">
+      <span className="text-4xl" aria-hidden>{emoji}</span>
+      <p className="text-sm font-semibold text-ink">{title}</p>
+      {text ? <p className="text-xs leading-5 text-muted">{text}</p> : null}
+      {action}
+    </div>
   );
 }
 
@@ -105,7 +178,7 @@ export function Chip({ label, selected = false, onClick }: { label: string; sele
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`tap rounded-full border px-4 py-2 text-sm font-medium active:opacity-80 ${selected ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-elevated text-ink'}`}
+      className={`tap rounded-full border px-4 py-2 text-sm font-medium transition-colors active:opacity-80 ${selected ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-elevated text-ink'}`}
     >
       {label}
     </button>
@@ -213,8 +286,8 @@ export function TextField({ label, value, onChange, placeholder, autoFocus }: { 
 export function ProgressBar({ value, color }: { value: number; color: string }) {
   const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-2 rounded-full transition-[width] duration-300" style={{ width: `${pct * 100}%`, backgroundColor: color }} />
+    <div className="h-2.5 w-full overflow-hidden rounded-full bg-line/70" role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-2.5 rounded-full transition-[width] duration-500" style={{ width: `${pct * 100}%`, backgroundColor: color }} />
     </div>
   );
 }
@@ -227,9 +300,16 @@ const TONE: Record<Tone, { icon: IconName; color: string }> = {
   error: { icon: 'closeCircle', color: 'text-danger' },
 };
 
+const NOTICE_BG: Record<Tone, string> = {
+  info: 'bg-elevated',
+  success: 'bg-accent/10',
+  warn: 'bg-warn/10',
+  error: 'bg-danger/10',
+};
+
 export function Notice({ tone = 'info', text }: { tone?: Tone; text: string }) {
   return (
-    <div className="flex gap-2 rounded-xl bg-elevated p-3" role={tone === 'error' ? 'alert' : undefined}>
+    <div className={`flex gap-2 rounded-2xl p-3 ${NOTICE_BG[tone]}`} role={tone === 'error' ? 'alert' : undefined}>
       <Icon name={TONE[tone].icon} size={18} className={`mt-0.5 ${TONE[tone].color}`} />
       <p className="flex-1 text-sm leading-5 text-ink">{text}</p>
     </div>
@@ -247,7 +327,7 @@ export function Spinner({ small = false }: { small?: boolean }) {
 
 export function Loading({ message }: { message?: string }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-bg">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3">
       <Spinner />
       {message ? <p className="text-sm text-muted">{message}</p> : null}
     </div>

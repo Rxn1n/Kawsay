@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { Icon, type IconName } from '../components/Icon';
 import { Button, Card, Loading, Notice, Page, confirmAction } from '../components/ui';
+import { CompositionCard, RecommendationCard } from '../features/body/BodyInsightsCards';
 import { todayLocalISODate } from '../core/dateUtils';
 import { db } from '../db/db';
 import type { BodyAssessment } from '../db/models';
@@ -14,8 +15,8 @@ import { getCombinedSuggestion, saveCombinedEstimate } from '../services/bodySer
 import { loadPlanContext, recalculatePlan } from '../services/planService';
 
 const ACTIONS: { path: string; title: string; description: string; icon: IconName }[] = [
-  { path: '/body/photo', title: 'Analizar una foto', description: 'MediaPipe mide tu silueta en el teléfono.', icon: 'camera' },
-  { path: '/body/manual?mode=tape', title: 'Medidas con cinta', description: 'Fórmula de la Marina de EE. UU. (la más fiable sin equipos).', icon: 'resize' },
+  { path: '/body/photo', title: 'Analizar una foto', description: 'La IA mide tu silueta en tu teléfono (±5 %).', icon: 'camera' },
+  { path: '/body/manual?mode=tape', title: 'Medidas con cinta', description: 'Cuello y cintura: lo más preciso sin equipos (±3,5 %).', icon: 'resize' },
   { path: '/body/manual?mode=visual', title: 'Comparar siluetas', description: 'Elige el rango que más se parece a ti.', icon: 'body' },
   { path: '/body/manual?mode=known', title: 'Ya conozco mi %', description: 'Báscula, plicómetro, DEXA…', icon: 'chart' },
 ];
@@ -60,32 +61,16 @@ export function Body() {
 
   return (
     <Page withTabBar>
-      <h1 className="pt-2 text-2xl font-bold text-ink">Cuerpo</h1>
+      <header className="pt-3">
+        <p className="text-sm text-muted">Composición y recomendaciones</p>
+        <h1 className="text-[26px] font-bold leading-tight text-ink">Tu cuerpo <span aria-hidden>💪</span></h1>
+      </header>
 
-      <Card title="Composición actual">
-        {active ? (
-          <>
-            <div className="flex items-end gap-2">
-              <span className="text-4xl font-bold text-accent">{formatNumber(ctx.bodyFatPct ?? active.bodyFatPct, 1)} %</span>
-              <span className="pb-1.5 text-sm text-muted">grasa · rango {formatNumber(active.lowPct, 1)}–{formatNumber(active.highPct, 1)} %</span>
-            </div>
-            <p className="text-sm text-ink">
-              Masa magra {formatNumber(active.leanMassKg, 1)} kg · Masa grasa {formatNumber(active.fatMassKg, 1)} kg
-            </p>
-            <p className="text-xs text-muted">
-              {METHOD_LABELS[active.method]} · {formatShortDate(active.date)} · peso {formatNumber(active.weightKg, 1)} kg
-            </p>
-            {ctx.bodyFatPct !== null && Math.abs(ctx.bodyFatPct - active.bodyFatPct) >= 0.5 ? (
-              <p className="text-xs text-muted">Ajustado a tu peso actual ({formatNumber(ctx.weightKg, 1)} kg) suponiendo masa magra constante.</p>
-            ) : null}
-          </>
-        ) : (
-          <Notice text="Aún no tienes una evaluación. Con tu % de grasa calculamos tu masa magra y un gasto energético más preciso (Katch-McArdle)." />
-        )}
-      </Card>
+      <CompositionCard ctx={ctx} active={active} />
+      <RecommendationCard ctx={ctx} today={today} />
 
       {combined ? (
-        <Card title="Combinar métodos">
+        <Card title="Combinar métodos" emoji="🧮">
           <p className="text-sm leading-5 text-ink">
             Tienes {combined.basedOn.length} métodos distintos en las últimas 2 semanas. Combinados (pesando más el más preciso) dan{' '}
             <span className="font-bold">{formatNumber(combined.estimate.bodyFatPct, 1)} %</span> (rango {formatNumber(combined.estimate.lowPct, 1)}–
@@ -98,10 +83,10 @@ export function Body() {
         </Card>
       ) : null}
 
-      <Card title="Nueva evaluación">
+      <Card title={active ? 'Nueva evaluación' : 'Mide tu composición'} emoji="📏" subtitle="Elige el método que prefieras">
         {ACTIONS.map((a) => (
-          <button key={a.path} type="button" onClick={() => navigate(a.path)} className="tap flex items-center gap-3 rounded-xl bg-elevated p-3 text-left active:opacity-80">
-            <Icon name={a.icon} className="text-accent" />
+          <button key={a.path} type="button" onClick={() => navigate(a.path)} className="tap flex items-center gap-3 rounded-2xl bg-elevated/80 p-3 text-left transition-transform active:scale-[0.98]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent"><Icon name={a.icon} /></span>
             <span className="flex flex-1 flex-col">
               <span className="text-base font-semibold text-ink">{a.title}</span>
               <span className="text-xs text-muted">{a.description}</span>
@@ -112,7 +97,7 @@ export function Body() {
       </Card>
 
       {history.length > 0 ? (
-        <Card title="Historial">
+        <Card title="Historial" emoji="🗂️">
           {history.map((a) => (
             <div key={a.id} className="flex items-center gap-3 py-1">
               <div className="flex-1">

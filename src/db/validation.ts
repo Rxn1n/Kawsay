@@ -66,7 +66,7 @@ export function validateMealRow(r: Row): void {
 
 export function validateBodyAssessmentRow(r: Row): void {
   check(isDate(r.assessed_on), 'Fecha de evaluación inválida.');
-  check(oneOf(r.method, ['photo', 'visual_reference', 'navy', 'known_value', 'combined']), 'Método de evaluación inválido.');
+  check(oneOf(r.method, ['photo', 'visual_reference', 'navy', 'known_value', 'combined', 'bmi_estimate']), 'Método de evaluación inválido.');
   check(isNum(r.body_fat_pct) && r.body_fat_pct > 2 && r.body_fat_pct < 70, 'El % de grasa debe estar entre 2 y 70.');
   check(
     isNum(r.body_fat_low_pct) && isNum(r.body_fat_high_pct) &&

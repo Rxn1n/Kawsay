@@ -2,20 +2,36 @@
 
 /* Paleta de la app (mismos colores que la versión nativa). */
 @theme {
-  --color-bg: #0b0f14;
-  --color-card: #131a22;
-  --color-elevated: #1a2330;
-  --color-line: #243040;
-  --color-ink: #e8eef4;
-  --color-muted: #8a98a8;
+  --color-bg: #0a1210;
+  --color-card: #111b18;
+  --color-elevated: #182520;
+  --color-line: #233630;
+  --color-ink: #edf5f1;
+  --color-muted: #8aa197;
   --color-accent: #34d399;
-  --color-accent-ink: #052e1f;
+  --color-accent-ink: #04281b;
   --color-danger: #f87171;
   --color-warn: #fbbf24;
+  --color-sun: #fbbf24;
+  --color-coral: #fb7185;
+  --color-sky: #60a5fa;
+  --color-violet: #a78bfa;
   --color-protein: #60a5fa;
   --color-carbs: #fbbf24;
   --color-fat: #f472b6;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  --animate-rise: rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 /* Márgenes seguros del iPhone (notch / Dynamic Island / barra de inicio). */
@@ -33,7 +49,11 @@
 
 html,
 body {
-  background: var(--color-bg);
+  background:
+    radial-gradient(900px 480px at 50% -180px, rgb(52 211 153 / 0.13), transparent 70%),
+    radial-gradient(600px 400px at 110% 10%, rgb(251 191 36 / 0.05), transparent 70%),
+    var(--color-bg);
+  background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
   overscroll-behavior-y: none;
@@ -49,4 +69,11 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

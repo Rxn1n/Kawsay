@@ -264,7 +264,8 @@ export interface DailyTotals {
 
 // ───────────────────────── Evaluaciones corporales ─────────────────────────
 
-export type AssessmentMethod = BodyFatMethod | 'combined';
+/** `bmi_estimate`: estimación aproximada por IMC, edad y sexo (Deurenberg) cuando no hay otra. */
+export type AssessmentMethod = BodyFatMethod | 'combined' | 'bmi_estimate';
 
 export interface BodyAssessmentRow {
   id: number;

@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION, type Db } from './db';
+import { seedDishCatalog } from '../services/estimateFoods';
 import { seedFoodCatalog } from './seed';
 import {
   validateAdjustmentRow,
@@ -189,6 +190,7 @@ export async function restoreBackup(db: Db, backup: BackupFile): Promise<{ rows:
   });
   // Garantiza el catálogo básico aunque el respaldo no lo incluyera.
   await seedFoodCatalog(db);
+  await seedDishCatalog(db);
   return { rows: total };
 }
 
@@ -198,4 +200,5 @@ export async function resetAllData(db: Db): Promise<void> {
     for (const t of BACKUP_TABLES) await tableOf(db, t).clear();
   });
   await seedFoodCatalog(db);
+  await seedDishCatalog(db);
 }

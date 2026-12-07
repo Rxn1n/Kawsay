@@ -94,8 +94,8 @@ export function getFoodClassifier(db: Db): Promise<ImageClassifier> {
     const options: ImageClassifierOptions = {
       baseOptions: baseOptions(source, 'CPU'),
       runningMode: 'IMAGE',
-      maxResults: 6,
-      scoreThreshold: 0.02,
+      maxResults: 40,
+      scoreThreshold: 0.005,
     };
     return ImageClassifier.createFromOptions(fileset, options);
   })();

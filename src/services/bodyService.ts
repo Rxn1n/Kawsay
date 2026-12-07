@@ -96,7 +96,8 @@ export async function saveBodyEstimate(
 }
 
 function toEstimate(a: BodyAssessment): BodyFatEstimate | null {
-  if (a.method === 'combined') return null;
+  // La estimación por IMC es demasiado imprecisa para combinarla con mediciones reales.
+  if (a.method === 'combined' || a.method === 'bmi_estimate') return null;
   return {
     method: a.method,
     bodyFatPct: a.bodyFatPct,
@@ -123,7 +124,7 @@ export async function getCombinedSuggestion(
   const recent = await listAssessmentsSince(db, addDays(today, -COMBINE_WINDOW_DAYS));
   const latestByMethod = new Map<string, BodyAssessment>();
   for (const a of recent) {
-    if (a.method !== 'combined' && !latestByMethod.has(a.method)) latestByMethod.set(a.method, a);
+    if (a.method !== 'combined' && a.method !== 'bmi_estimate' && !latestByMethod.has(a.method)) latestByMethod.set(a.method, a);
   }
   const basedOn = [...latestByMethod.values()];
   if (basedOn.length < 2) return null;

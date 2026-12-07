@@ -58,7 +58,8 @@ describe('Sugerencias del clasificador', () => {
     ]);
     expect(s[0]?.match?.name).toBe('Pechuga de pollo cocida (sin piel)');
     expect(s[1]?.match?.name).toBe('Arroz blanco cocido');
-    expect(s[2]?.match).toBeNull();
+    // Los platos preparados también están en el catálogo.
+    expect(s[2]?.match?.name).toBe('Mousse / postre frío');
   });
 });
 

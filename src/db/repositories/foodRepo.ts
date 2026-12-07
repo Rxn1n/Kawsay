@@ -13,6 +13,8 @@ export function normalizeSearchText(text: string): string {
     .trim();
 }
 
+const isDish = (r: FoodRow) => r.seed_key?.startsWith('dish:') ?? false;
+
 const byName = (a: FoodRow, b: FoodRow) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
 
 /**
@@ -45,11 +47,34 @@ export async function searchFoods(db: Db, query: string, limit = 50): Promise<Fo
       (a, b) =>
         Number(b.search_name.startsWith(normalized)) - Number(a.search_name.startsWith(normalized)) ||
         b.is_favorite - a.is_favorite ||
+        // Alimentos básicos antes que platos preparados con nombre parecido.
+        Number(!isDish(b)) - Number(!isDish(a)) ||
         b.use_count - a.use_count ||
         byName(a, b),
     )
     .slice(0, limit)
     .map(mapFood);
+}
+
+/** Favoritos y alimentos usados recientemente (para la pantalla de búsqueda). */
+export async function listFrequentFoods(db: Db, limit = 8): Promise<Food[]> {
+  const all = await db.food_catalog.toArray();
+  return all
+    .filter((f) => f.is_favorite || f.use_count > 0)
+    .sort(
+      (a, b) =>
+        b.is_favorite - a.is_favorite ||
+        (b.last_used_at ?? '').localeCompare(a.last_used_at ?? '') ||
+        b.use_count - a.use_count,
+    )
+    .slice(0, limit)
+    .map(mapFood);
+}
+
+/** Alimentos básicos del catálogo semilla (sin platos preparados). */
+export async function listBasicFoods(db: Db): Promise<Food[]> {
+  const rows = await db.food_catalog.where('source').equals('seed').toArray();
+  return rows.filter((r) => !isDish(r)).sort(byName).map(mapFood);
 }
 
 export async function getFoodById(db: Db, id: number): Promise<Food | null> {

@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 
-import { Card, Loading, Notice, Page } from '../components/ui';
+import { Loading, Notice, Page, Pill } from '../components/ui';
 import { todayLocalISODate } from '../core/dateUtils';
 import { db } from '../db/db';
-import { CalorieRing, MacroProgress, MealsTodayCard, PlanCard, WeeklyCheckCard, WeightCard } from '../features/dashboard/DashboardCards';
+import { PlanCard, WeeklyCheckCard, WeightCard } from '../features/dashboard/DashboardCards';
+import { DaySummaryCard, MealsCard, NoMealsHint, QuickActions, TipCard, WeekCard, greeting } from '../features/dashboard/HomeCards';
 import { formatLongDate } from '../lib/format';
 import { loadDashboardData } from '../services/dashboardService';
 import { runWeeklyRegulationIfDue, type WeeklyCheck } from '../services/weeklyRegulation';
@@ -38,24 +39,27 @@ export function Dashboard() {
 
   const { ctx, totals, meals } = data;
   const target = { proteinG: ctx.plan.macros.proteinG, carbsG: ctx.plan.macros.carbsG, fatG: ctx.plan.macros.fatG };
+  const name = ctx.profile.displayName?.trim();
 
   return (
     <Page withTabBar>
-      <div className="flex flex-col gap-0.5 pt-2">
-        <p className="text-sm text-muted first-letter:uppercase">{formatLongDate(today)}</p>
-        <h1 className="text-2xl font-bold text-ink">{ctx.profile.displayName ? `Hola, ${ctx.profile.displayName}` : 'Tu día'}</h1>
-      </div>
-      <Card>
-        <div className="flex flex-col items-center gap-2 py-2">
-          <CalorieRing consumed={totals.kcal} target={ctx.plan.targetKcal} />
-          <p className="text-sm text-muted">
-            {totals.kcal} de {ctx.plan.targetKcal} kcal consumidas
-          </p>
+      <header className="flex items-end justify-between gap-3 pt-3">
+        <div className="min-w-0">
+          <p className="text-sm text-muted first-letter:uppercase">{formatLongDate(today)}</p>
+          <h1 className="truncate text-[26px] font-bold leading-tight text-ink">
+            {greeting()}
+            {name ? `, ${name}` : ''} <span aria-hidden>👋</span>
+          </h1>
         </div>
-        <MacroProgress consumed={totals} target={target} />
-      </Card>
-      <MealsTodayCard meals={meals} />
-      <WeightCard today={today} todayWeightKg={data.todayWeightKg} weekAvgKg={data.weekAvgKg} weekAvgDeltaKg={data.weekAvgDeltaKg} />
+        {data.streak > 1 ? <Pill tone="sun" text={`🔥 ${data.streak}`} /> : null}
+      </header>
+      <DaySummaryCard consumedKcal={totals.kcal} targetKcal={ctx.plan.targetKcal} consumed={totals} target={target} />
+      <QuickActions />
+      {meals.length === 0 ? <NoMealsHint /> : null}
+      <MealsCard meals={meals} targetKcal={ctx.plan.targetKcal} />
+      <WeekCard week={data.week} targetKcal={ctx.plan.targetKcal} streak={data.streak} />
+      <WeightCard today={today} todayWeightKg={data.todayWeightKg} weekAvgKg={data.weekAvgKg} weekAvgDeltaKg={data.weekAvgDeltaKg} weights={data.weights} />
+      <TipCard today={today} />
       <WeeklyCheckCard weekly={weekly} />
       <PlanCard ctx={ctx} />
     </Page>

@@ -1,5 +1,6 @@
 import seedData from '../data/seed_foods.json';
 import type { Db } from './db';
+import { seedDishCatalog } from '../services/estimateFoods';
 import { newFoodToRow } from './repositories/foodRepo';
 
 interface SeedFood {
@@ -22,7 +23,7 @@ const SEED_FOODS: readonly SeedFood[] = seedData.foods;
  * respeta favoritos/contadores existentes. Devuelve cuántos insertó.
  */
 export async function seedFoodCatalog(db: Db): Promise<number> {
-  const count = await db.food_catalog.where('source').equals('seed').count();
+  const count = await db.food_catalog.where('seed_key').anyOf(SEED_FOODS.map((f) => f.seed_key)).count();
   if (count >= SEED_FOODS.length) return 0;
 
   return db.transaction('rw', db.food_catalog, async () => {
@@ -53,4 +54,6 @@ export async function seedFoodCatalog(db: Db): Promise<number> {
 export async function initDatabase(db: Db): Promise<void> {
   await db.open();
   await seedFoodCatalog(db);
+  // Los platos preparados no deben impedir que la app arranque.
+  await seedDishCatalog(db).catch((e: unknown) => console.warn('No se pudieron sembrar los platos', e));
 }

@@ -1,4 +1,6 @@
 import { SCHEMA_VERSION } from '../db';
+import { DISHES } from '../../data/dishes';
+import { seedDishCatalog } from '../../services/estimateFoods';
 import { seedFoodCatalog } from '../seed';
 import {
   addBodyAssessment,
@@ -34,8 +36,9 @@ describe('Inicialización', () => {
   test('migra a la versión actual y siembra 20 alimentos una sola vez', async () => {
     const db = await createInitializedDb();
     expect(db.verno).toBe(SCHEMA_VERSION);
-    expect(await searchFoods(db, '')).toHaveLength(20);
+    expect(await searchFoods(db, '', 1000)).toHaveLength(20 + DISHES.length);
     expect(await seedFoodCatalog(db)).toBe(0);
+    expect(await seedDishCatalog(db)).toBe(0);
   });
 });
 
@@ -47,7 +50,7 @@ describe('Catálogo de alimentos', () => {
     expect((await searchFoods(db, 'huevo'))[0]?.name).toBe('Huevo entero');
     expect(await searchFoods(db, 'zzqq')).toHaveLength(0);
     // Los símbolos se descartan al normalizar: "%" equivale a una búsqueda vacía.
-    expect(await searchFoods(db, '%')).toHaveLength(20);
+    expect(await searchFoods(db, '%', 1000)).toHaveLength(20 + DISHES.length);
   });
 
   test('favoritos y usados aparecen primero sin búsqueda', async () => {

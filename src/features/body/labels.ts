@@ -6,4 +6,5 @@ export const METHOD_LABELS: Record<AssessmentMethod, string> = {
   navy: 'Cinta métrica',
   known_value: 'Valor conocido',
   combined: 'Combinación',
+  bmi_estimate: 'Estimación por IMC',
 };
