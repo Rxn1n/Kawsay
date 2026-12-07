@@ -99,15 +99,16 @@ export function DaySummaryCard({ consumedKcal, targetKcal, consumed, target }: {
         {MACROS.map((m) => {
           const c = Math.round(consumed[m.key]);
           const t = target[m.key];
+          const pct = t > 0 ? Math.min(1, c / t) : 0;
           return (
-            <div key={m.key} className="flex items-center gap-2 rounded-2xl bg-elevated/70 p-2.5">
-              <Ring value={t > 0 ? c / t : 0} size={34} stroke={5} color={m.color} />
-              <div className="min-w-0">
-                <p className="text-[11px] text-muted">{m.label}</p>
-                <p className="text-sm font-semibold tabular-nums text-ink">
-                  {c}
-                  <span className="text-xs font-normal text-muted">/{t} g</span>
-                </p>
+            <div key={m.key} className="flex flex-col gap-1.5 rounded-2xl bg-elevated/70 p-2.5">
+              <p className="text-[11px] text-muted">{m.label}</p>
+              <p className="whitespace-nowrap text-sm font-semibold tabular-nums text-ink">
+                {c}
+                <span className="text-xs font-normal text-muted"> / {t} g</span>
+              </p>
+              <div className="h-1.5 overflow-hidden rounded-full bg-line/70">
+                <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct * 100}%`, backgroundColor: m.color }} />
               </div>
             </div>
           );

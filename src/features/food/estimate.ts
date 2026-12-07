@@ -207,3 +207,31 @@ export function rankEstimates(predictions: readonly { label: string; score: numb
   }
   return [...byKey.values()].sort((a, b) => b.score - a.score).slice(0, limit);
 }
+
+/** Tipos de plato que se confunden fácilmente entre sí en una foto. */
+const RELATED: DishCategoryKey[][] = [
+  ['sopa', 'sopa_crema'],
+  ['guiso', 'curry', 'legumbres'],
+  ['arroz'],
+  ['carne', 'cerdo', 'pollo'],
+  ['tuberculo', 'fritura', 'bocadito'],
+  ['pescado'],
+  ['antojito', 'pan', 'desayuno'],
+];
+
+/**
+ * Platos típicos de la región del mismo tipo que lo reconocido: el modelo
+ * fue entrenado con cocina internacional y no conoce, por ejemplo, el
+ * encebollado, pero sí reconoce que es una sopa.
+ */
+export function localSuggestions(ranked: readonly RankedEstimate[], limit = 4): FoodEstimate[] {
+  const cats = new Set<DishCategoryKey>();
+  for (const r of ranked.slice(0, 3)) {
+    const key = r.estimate.category.key;
+    for (const group of RELATED) if (group.includes(key)) group.forEach((c) => cats.add(c));
+  }
+  const shown = new Set(ranked.map((r) => r.estimate.seedKey));
+  return DISHES.filter((d) => d.local && cats.has(d.cat) && !shown.has(`dish:${d.key}`))
+    .slice(0, limit)
+    .map((d) => dishEstimate(d));
+}

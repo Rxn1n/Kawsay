@@ -6,7 +6,7 @@ import { DISHES } from '../../../data/dishes';
 import { createInitializedDb } from '../../../db/testing/testDb';
 import { getFoodById } from '../../../db/repositories';
 import { ensureEstimateFood } from '../../../services/estimateFoods';
-import { categoryEstimate, estimateForLabel, nutritionFor, rankEstimates, typicalPortion } from '../estimate';
+import { categoryEstimate, estimateForLabel, localSuggestions, nutritionFor, rankEstimates, typicalPortion } from '../estimate';
 
 const labels = readFileSync(join(process.cwd(), 'src/data/__fixtures__/aiy_food_labels.txt'), 'utf8').trim().split('|');
 
@@ -38,7 +38,7 @@ describe('Estimador de calorías por foto', () => {
   });
 
   test('reconoce platos concretos y tipos de plato', () => {
-    expect(estimateForLabel('Ceviche').name).toBe('Ceviche de camarón');
+    expect(estimateForLabel('Ceviche').name).toBe('Ceviche (camarón o pescado)');
     expect(estimateForLabel('Fried rice').name).toContain('Chaulafán');
     expect(estimateForLabel('White rice').seedKey).toBe('arroz_blanco_cocido');
     expect(estimateForLabel('Beef noodle soup').category.key).toBe('sopa');
@@ -69,6 +69,13 @@ describe('Estimador de calorías por foto', () => {
     expect(ranked.every((r) => !r.labels.some((l) => l.startsWith('/')))).toBe(true);
   });
 
+  test('sugiere platos típicos del mismo tipo (p. ej. encebollado para una sopa)', () => {
+    const ranked = rankEstimates([{ label: 'Pozole', score: 0.4 }, { label: 'Pho', score: 0.2 }]);
+    const names = localSuggestions(ranked).map((e) => e.name);
+    expect(names).toContain('Encebollado');
+    expect(estimateForLabel('Pepperoni').name).toBe('Pizza');
+  });
+
   test('crea el alimento en el catálogo una sola vez', async () => {
     const db = await createInitializedDb();
     const est = categoryEstimate('sopa', 'Mystery soup');
@@ -79,6 +86,6 @@ describe('Estimador de calorías por foto', () => {
     expect(food?.defaultServingG).toBe(400);
     // Los platos conocidos ya están sembrados y no se duplican.
     const dishId = await ensureEstimateFood(db, estimateForLabel('Ceviche'));
-    expect((await getFoodById(db, dishId))?.name).toBe('Ceviche de camarón');
+    expect((await getFoodById(db, dishId))?.name).toBe('Ceviche (camarón o pescado)');
   });
 });

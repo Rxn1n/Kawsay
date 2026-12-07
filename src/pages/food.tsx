@@ -10,7 +10,7 @@ import { describeError, resilient } from '../db/resilience';
 import type { EntryMethod, Food, MealType } from '../db/models';
 import { addMeal, getFoodById, insertFood, listBasicFoods, listFrequentFoods, markFoodUsed, searchFoods, setFavorite, validateNewFood, type NewFood } from '../db/repositories';
 import { CategoryGrid, ConfidenceMeter, FoodRow, foodEmoji } from '../features/food/FoodUI';
-import { categoryEstimate, nutritionFor, typicalPortion, type FoodEstimate, type RankedEstimate } from '../features/food/estimate';
+import { categoryEstimate, localSuggestions, nutritionFor, typicalPortion, type FoodEstimate, type RankedEstimate } from '../features/food/estimate';
 import { BarcodeScanner, scanBarcodeFromFile } from '../features/food/BarcodeScanner';
 import { MacroTargetsRow } from '../features/plan/MacroTargetsRow';
 import { CameraCapture, type CapturedPhoto } from '../features/vision/CameraCapture';
@@ -522,6 +522,16 @@ export function FoodPhoto() {
               </div>
             ) : null}
 
+            {result.ranked.length > 0 && localSuggestions(result.ranked).length > 0 ? (
+              <Card title="¿Es un plato típico?" emoji="🇪🇨" subtitle="Platos de aquí que se parecen a lo que veo">
+                <div className="flex flex-col gap-2">
+                  {localSuggestions(result.ranked).map((e) => (
+                    <EstimateOption key={e.seedKey} ranked={{ estimate: e, score: 0, labels: [] }} compact loading={opening === e.seedKey} onPick={() => void choose(e, null)} />
+                  ))}
+                </div>
+              </Card>
+            ) : null}
+
             <Card title="¿No es ninguno?" emoji="🤔" subtitle="Elige el tipo de comida y te doy un aproximado">
               {picking ? (
                 <CategoryGrid compact onPick={(key) => void choose(categoryEstimate(key), null)} />
@@ -558,7 +568,7 @@ export function FoodPhoto() {
   );
 }
 
-function EstimateOption({ ranked, highlight = false, loading, onPick }: { ranked: RankedEstimate; highlight?: boolean; loading: boolean; onPick: () => void }) {
+function EstimateOption({ ranked, highlight = false, compact = false, loading, onPick }: { ranked: RankedEstimate; highlight?: boolean; compact?: boolean; loading: boolean; onPick: () => void }) {
   const { estimate, score } = ranked;
   const typical = typicalPortion(estimate.portions);
   const kcal = nutritionFor(estimate, typical.grams).kcal;
@@ -567,7 +577,7 @@ function EstimateOption({ ranked, highlight = false, loading, onPick }: { ranked
       type="button"
       onClick={onPick}
       disabled={loading}
-      className={`tap animate-rise flex items-center gap-3 rounded-3xl border p-3.5 text-left transition-transform active:scale-[0.98] ${highlight ? 'border-accent/60 bg-linear-to-br from-accent/15 to-card' : 'border-line/70 bg-card'}`}
+      className={`tap animate-rise flex items-center gap-3 rounded-3xl border text-left transition-transform active:scale-[0.98] ${compact ? 'p-2.5' : 'p-3.5'} ${highlight ? 'border-accent/60 bg-linear-to-br from-accent/15 to-card' : compact ? 'border-line/50 bg-elevated/60' : 'border-line/70 bg-card'}`}
     >
       <span className={`flex shrink-0 items-center justify-center rounded-2xl bg-elevated ${highlight ? 'h-14 w-14 text-3xl' : 'h-11 w-11 text-2xl'}`} aria-hidden>
         {estimate.category.emoji}
@@ -577,10 +587,12 @@ function EstimateOption({ ranked, highlight = false, loading, onPick }: { ranked
         <span className="text-xs text-muted">
           ≈ <span className="font-semibold text-ink">{kcal} kcal</span> · {typical.label} ({typical.grams} g)
         </span>
-        <span className="flex flex-wrap items-center gap-2">
-          <ConfidenceMeter score={score} />
-          {estimate.kind !== 'dish' ? <span className="text-[11px] text-sun">estimado por tipo</span> : null}
-        </span>
+        {compact ? null : (
+          <span className="flex flex-wrap items-center gap-2">
+            <ConfidenceMeter score={score} />
+            {estimate.kind !== 'dish' ? <span className="text-[11px] text-sun">estimado por tipo</span> : null}
+          </span>
+        )}
       </span>
       {loading ? <Spinner small /> : <Icon name="forward" size={20} className="text-muted" />}
     </button>
