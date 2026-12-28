@@ -17,16 +17,28 @@ const TITLES: Record<ModelKind, string> = {
  */
 export function ModelGate({ model, children }: { model: ModelKind; children: ReactNode }) {
   const [manifest, setManifest] = useState<ModelManifest | null | undefined>(undefined);
-  const custom = useLiveQuery(() => db.ml_models.get(model), [model], null);
+  const custom = useLiveQuery(() => db.ml_models.where('id').equals(model).count(), [model], 0);
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt(n => n + 1);
   useEffect(() => {
-    void loadModelManifest().then(setManifest);
-  }, []);
+    if (custom) return;
+    let active = true;
+    setManifest(undefined);
+    void loadModelManifest().then(value => { if (active) setManifest(value); });
+    return () => { active = false; };
+  }, [custom, attempt]);
 
-  if (manifest === undefined) {
+  useEffect(() => {
+    if (custom || manifest !== null) return;
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [custom, manifest]);
+
+  if (!custom && manifest === undefined) {
     return (
       <div className="flex justify-center py-16">
         <Spinner />
@@ -52,10 +64,12 @@ export function ModelGate({ model, children }: { model: ModelKind; children: Rea
 
   return (
     <Card title={TITLES[model]}>
-      <Notice
-        tone="warn"
-        text="Este despliegue no incluye el modelo de IA. El workflow de GitHub lo descarga automáticamente; en local ejecuta «npm run models»."
-      />
+      {manifest === null ? (
+        <>
+          <Notice tone="warn" text="No se pudo consultar la lista de modelos. Comprueba tu conexión o importa un archivo local." />
+          <Button label="Reintentar" variant="secondary" onClick={retry} />
+        </>
+      ) : <Notice tone="warn" text="Este despliegue no incluye el modelo de IA." />}
       <p className="text-sm leading-5 text-muted">
         También puedes importar el archivo desde tu iPhone (Archivos):{' '}
         {model === 'pose' ? 'un paquete MediaPipe .task, p. ej. pose_landmarker_full.task.' : 'un clasificador .tflite con metadatos (p. ej. AIY Food V1 o EfficientNet-Lite0).'}

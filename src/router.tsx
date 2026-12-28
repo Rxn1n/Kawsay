@@ -12,7 +12,9 @@ export interface Route {
 
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#/, '') || '/';
-  const [path = '/', qs = ''] = raw.split('?');
+  const index = raw.indexOf('?');
+  const path = index < 0 ? raw : raw.slice(0, index);
+  const qs = index < 0 ? '' : raw.slice(index + 1);
   return { path: path || '/', query: new URLSearchParams(qs) };
 }
 
@@ -27,6 +29,15 @@ export function useRoute(): Route {
   return useMemo(() => parseHash(hash), [hash]);
 }
 
+/** Un enlace directo también puede conservar su búsqueda al abrir una porción. */
+export function claimEntry() {
+  if (!entryKey()) {
+    const state = { ...window.history.state, kwEntry: newEntryId(), kwBack: false };
+    window.history.replaceState(state, '', window.location.href);
+  }
+}
+const newEntryId = () => crypto.randomUUID?.() ?? String(performance.now());
+
 /** Construye "/ruta?a=1&b=2" omitiendo valores vacíos. */
 export function to(path: string, params?: Record<string, string | number | null | undefined>): string {
   const qs = new URLSearchParams();
@@ -35,17 +46,28 @@ export function to(path: string, params?: Record<string, string | number | null 
   return s ? `${path}?${s}` : path;
 }
 
+/** Solo se usa Atrás cuando la entrada fue creada dentro de Kawsay. */
+export function entryKey(): string | undefined {
+  const state = window.history.state;
+  return typeof state?.kwEntry === 'string' ? state.kwEntry : undefined;
+}
+
 export function navigate(path: string, opts: { replace?: boolean } = {}): void {
-  if (opts.replace) {
-    window.history.replaceState(window.history.state, '', `#${path}`);
+  const history = window.history;
+  const same = window.location.hash === '#' + path;
+  if (!same) {
+    const state = {
+      kwEntry: newEntryId(),
+      kwBack: opts.replace ? history.state?.kwBack === true : true,
+    };
+    if (opts.replace) history.replaceState(state, '', '#' + path);
+    else history.pushState(state, '', '#' + path);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-  } else {
-    window.location.hash = path;
   }
   window.scrollTo(0, 0);
 }
 
 export function goBack(fallback = '/'): void {
-  if (window.history.length > 1) window.history.back();
+  if (entryKey() && window.history.state.kwBack === true && window.history.length > 1) window.history.back();
   else navigate(fallback, { replace: true });
 }

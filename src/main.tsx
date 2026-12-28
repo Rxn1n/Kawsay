@@ -5,7 +5,9 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
 import { setupPwa } from './pwa';
+import { initializeAppearance } from './lib/appearance';
 
+initializeAppearance();
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta el elemento #root');
 

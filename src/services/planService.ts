@@ -67,7 +67,7 @@ export function toMetabolicProfile(
     heightCm: profile.heightCm,
     weightKg,
     activityLevel: profile.activityLevel,
-    goal: profile.goal,
+    goal: age < 18 ? 'maintain' : profile.goal,
     bodyFatPct,
   };
 }
@@ -85,7 +85,7 @@ export async function loadPlanContext(
   const age = ageFromBirthDate(profile.birthDate, today);
   const bodyFatPct = assessment ? projectBodyFat(assessment, weight.weightKg, profile.sex) : null;
   const plan = computeEnergyPlan(toMetabolicProfile(profile, age, weight.weightKg, bodyFatPct), {
-    currentTargetKcal: options.resetTarget ? null : profile.targetKcal,
+    currentTargetKcal: age < 18 || options.resetTarget ? null : profile.targetKcal,
   });
   return {
     profile,
@@ -112,6 +112,10 @@ export async function recalculatePlan(
 ): Promise<PlanContext | null> {
   const ctx = await loadPlanContext(db, today, options);
   if (!ctx) return null;
+  if (ctx.age < 18) {
+    await updateProfile(db, { goal: 'maintain', autoAdjust: false, targetKcal: null, proteinG: null, carbsG: null, fatG: null });
+    return ctx;
+  }
   await savePlanTargets(db, {
     targetKcal: ctx.plan.targetKcal,
     proteinG: ctx.plan.macros.proteinG,
@@ -177,7 +181,7 @@ export function previewPlan(input: OnboardingInput): EnergyPlan {
     heightCm: input.heightCm,
     weightKg: input.weightKg,
     activityLevel: input.activityLevel,
-    goal: input.goal,
+    goal: input.age < 18 ? 'maintain' : input.goal,
     bodyFatPct: input.bodyFat?.estimate.bodyFatPct ?? null,
   });
 }
@@ -192,7 +196,7 @@ export async function completeOnboarding(db: Db, input: OnboardingInput, today: 
       birthDate: birthDateFromAge(input.age, today),
       heightCm: input.heightCm,
       activityLevel: input.activityLevel,
-      goal: input.goal,
+      goal: input.age < 18 ? 'maintain' : input.goal,
       goalStartedOn: today,
     });
     await upsertWeight(db, today, input.weightKg);
@@ -222,10 +226,15 @@ export async function completeOnboarding(db: Db, input: OnboardingInput, today: 
     }
 
     await updateProfile(db, {
-      targetKcal: plan.targetKcal,
-      proteinG: plan.macros.proteinG,
-      carbsG: plan.macros.carbsG,
-      fatG: plan.macros.fatG,
+      ...(input.age < 18 ? {
+        focus: input.goal === 'bulk' ? 'strength' : input.goal === 'cut' ? 'agility' : 'energy',
+        autoAdjust: false,
+      } : {
+        targetKcal: plan.targetKcal,
+        proteinG: plan.macros.proteinG,
+        carbsG: plan.macros.carbsG,
+        fatG: plan.macros.fatG,
+      }),
       onboardingDone: true,
     });
   });

@@ -1,3 +1,5 @@
+import { assessScan } from '../../core/scan';
+import { ellipsePerimeter } from '../../core/anthropometry';
 import { cleanPredictions, translateFoodLabel } from '../foodClassifier';
 import { LM, fromPoseLandmarkerResult, measureSilhouette, type DetectedPose, type Landmark } from '../poseSilhouette';
 
@@ -104,5 +106,69 @@ describe('Silueta MediaPipe', () => {
       null,
     );
     expect(pose.landmarks.every((l) => l.visibility === 1)).toBe(true);
+  });
+});
+
+function profilePose() {
+  const pose = syntheticPose();
+  for (const i of [11, 12, 23, 24]) pose.landmarks[i]!.x = 0.5;
+  for (const i of [15, 16]) pose.landmarks[i]!.y = 0.3;
+  pose.landmarks[12]!.visibility = 0.1;
+  return pose;
+}
+
+describe('Escáner frontal y lateral', () => {
+  const front = measureSilhouette(syntheticPose(), 'male');
+  const input = front.measurements!;
+  const person = { sex: 'male', heightCm: 170 } as const;
+  test('acepta un perfil con un hombro oculto, traslada niveles y conserva el cuello frontal', () => {
+    const pose = profilePose();
+    for (let y = 110; y <= 127; y++) {
+      pose.mask!.data.fill(0, y * 256 + 106, y * 256 + 112);
+      pose.mask!.data.fill(0, y * 256 + 144, y * 256 + 150);
+    }
+    const side = measureSilhouette(pose, 'male', input);
+    expect(side.issues).toEqual([]);
+    expect(side.guides?.neck).toBeNull();
+    expect(side.measurements?.depthsPx?.waist).toBeCloseTo(32, 1);
+    const result = assessScan(person, front, side, { neck: 1, waist: 1.1, hip: 1 });
+    expect(result?.scan?.calibrated).toBe(false);
+    expect(result?.estimate?.circumferences.waistCm).toBeCloseTo(ellipsePerimeter(44 * 170 / 214, 32 * 170 / 214), 1);
+    expect(result?.scan?.neckCm).toBe(assessScan(person, front, null, null)?.scan?.neckCm);
+    expect(assessScan(person, front, side, { neck: 1, waist: 1.01, hip: 1, view: 'dual' })?.scan?.calibrated).toBe(true);
+  });
+  test('compensa una escala lateral distinta', () => {
+    const pose = profilePose();
+    const data = new Float32Array(512 * 512);
+    for (let i = 0; i < data.length; i++) data[i] = pose.mask!.data[Math.floor(i / 1024) * 256 + Math.floor(i % 512 / 2)]!;
+    pose.mask = { width: 512, height: 512, data };
+    const side = measureSilhouette(pose, 'male', input);
+    expect(side.ok).toBe(true);
+    expect(side.measurements?.depthsPx?.waist).toBeCloseTo(44, 0);
+  });
+  test('rechaza duplicar la frontal y permite recuperarla sin el perfil', () => {
+    const side = measureSilhouette(syntheticPose(), 'male', input);
+    expect(side.issues.map(i => i.code)).toContain('ORIENTATION');
+    expect(assessScan(person, front, side, null)).toBeNull();
+    expect(assessScan(person, front, null, null)?.estimate).toBeTruthy();
+  });
+  test('rechaza manos sobre la zona lateral de lectura', () => {
+    const pose = profilePose();
+    pose.landmarks[16]!.y = 0.5;
+    expect(measureSilhouette(pose, 'male', input).issues.map(i => i.code)).toContain('ARMS_TOUCHING');
+  });
+  test('rechaza encuadre lejano y hombros inclinados', () => {
+    expect(measureSilhouette(syntheticPose(300, 580, 0, 90), 'female').issues.map(i => i.code)).toContain('DISTANCE');
+    const pose = syntheticPose();
+    pose.landmarks[11]!.y += 0.07;
+    expect(measureSilhouette(pose, 'female').issues.map(i => i.code)).toContain('POSTURE');
+  });
+  test('se recupera de máscara incompleta o puntos inválidos', () => {
+    const pose = syntheticPose();
+    pose.mask!.data = new Float32Array(1);
+    expect(measureSilhouette(pose, 'male').ok).toBe(false);
+    const other = syntheticPose();
+    other.landmarks[23]!.y = Infinity;
+    expect(measureSilhouette(other, 'male').ok).toBe(false);
   });
 });

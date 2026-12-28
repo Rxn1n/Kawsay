@@ -35,8 +35,8 @@ export function FoodRow({ food, onOpen, onToggleFavorite }: { food: Food; onOpen
           {foodEmoji(food)}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-medium text-ink">{food.name}</span>
-          <span className="truncate text-xs text-muted">
+          <span className="text-[15px] font-medium leading-5 text-ink">{food.name}</span>
+          <span className="mt-0.5 text-xs text-muted">
             {kcal} kcal · {portion ?? `${formatNumber(serving)} g`}
             {food.brand ? ` · ${food.brand}` : ''}
           </span>
@@ -46,8 +46,8 @@ export function FoodRow({ food, onOpen, onToggleFavorite }: { food: Food; onOpen
         <button
           type="button"
           onClick={onToggleFavorite}
-          className={`tap p-1.5 ${food.isFavorite ? 'text-warn' : 'text-line'}`}
-          aria-label={food.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+          className={`tap -mr-2 grid size-11 shrink-0 place-items-center ${food.isFavorite ? 'text-warn' : 'text-muted'}`}
+          aria-label={(food.isFavorite ? 'Quitar de favoritos · ' : 'Añadir a favoritos · ') + food.name}
           aria-pressed={food.isFavorite}
         >
           <Icon name="star" size={20} filled={food.isFavorite} />
@@ -60,7 +60,7 @@ export function FoodRow({ food, onOpen, onToggleFavorite }: { food: Food; onOpen
 /** Cuadrícula de tipos de comida con emoji (para explorar o estimar). */
 export function CategoryGrid({ onPick, selected, compact = false }: { onPick: (key: DishCategoryKey) => void; selected?: DishCategoryKey | null; compact?: boolean }) {
   return (
-    <div className={`grid gap-2 ${compact ? 'grid-cols-4' : 'grid-cols-3'}`}>
+    <div className={`grid gap-2 ${compact ? 'grid-cols-3 min-[400px]:grid-cols-4' : 'grid-cols-3'}`}>
       {CATEGORY_PICKER_ORDER.map((key) => {
         const c = DISH_CATEGORIES[key];
         const active = selected === key;
@@ -82,12 +82,13 @@ export function CategoryGrid({ onPick, selected, compact = false }: { onPick: (k
 }
 
 /** Indicador de confianza del reconocimiento. */
-export function ConfidenceMeter({ score }: { score: number }) {
+export function ConfidenceMeter({ score, ambiguous }: { score: number; ambiguous?: boolean }) {
+  if (ambiguous) return <span className="text-xs text-sun">Por confirmar</span>;
   const level = score >= 0.35 ? 3 : score >= 0.12 ? 2 : 1;
-  const label = level === 3 ? 'Muy probable' : level === 2 ? 'Probable' : 'Posible';
+  const label = level === 3 ? 'Señal alta' : level === 2 ? 'Señal media' : 'Señal baja';
   const color = level === 3 ? 'bg-accent' : level === 2 ? 'bg-sun' : 'bg-muted';
   return (
-    <span className="flex items-center gap-1.5 text-[11px] text-muted" title={`${Math.round(score * 100)} %`}>
+    <span className="flex items-center gap-1.5 text-[11px] text-muted" title="Puntuación del modelo. Confirma siempre el plato.">
       <span className="flex gap-0.5" aria-hidden>
         {[1, 2, 3].map((i) => (
           <span key={i} className={`h-2.5 w-1.5 rounded-full ${i <= level ? color : 'bg-line'}`} />

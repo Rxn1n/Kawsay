@@ -1,34 +1,41 @@
+import { MeasurementChart } from '../features/body/MeasurementChart';
+import { methodOf, methods } from '../features/body/trend';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 
 import { Icon, type IconName } from '../components/Icon';
 import { Button, Card, Loading, Notice, Page, confirmAction } from '../components/ui';
 import { CompositionCard, RecommendationCard } from '../features/body/BodyInsightsCards';
-import { todayLocalISODate } from '../core/dateUtils';
+import { useLocalDay } from '../lib/lifecycle';
 import { db } from '../db/db';
 import type { BodyAssessment } from '../db/models';
-import { deleteAssessment, getActiveAssessment, listAssessments } from '../db/repositories';
+import { getActiveAssessment, listAssessments } from '../db/repositories';
 import { METHOD_LABELS } from '../features/body/labels';
 import { formatNumber, formatShortDate } from '../lib/format';
 import { navigate } from '../router';
-import { getCombinedSuggestion, saveCombinedEstimate } from '../services/bodyService';
-import { loadPlanContext, recalculatePlan } from '../services/planService';
+import { getCombinedSuggestion, saveCombinedEstimate, updateAssessment } from '../services/bodyService';
+import { describeError } from '../db/resilience';
+import { loadPlanContext } from '../services/planService';
 
 const ACTIONS: { path: string; title: string; description: string; icon: IconName }[] = [
-  { path: '/body/photo', title: 'Analizar una foto', description: 'La IA mide tu silueta en tu teléfono (±5 %).', icon: 'camera' },
-  { path: '/body/manual?mode=tape', title: 'Medidas con cinta', description: 'Cuello y cintura: lo más preciso sin equipos (±3,5 %).', icon: 'resize' },
+  { path: '/body/photo', title: 'Escáner corporal', description: 'Foto frontal y perfil opcional. Las imágenes se procesan en el teléfono y se descartan.', icon: 'camera' },
+  { path: '/body/manual?mode=tape', title: 'Medidas con cinta', description: 'Registra medidas de hoy o de una fecha anterior.', icon: 'resize' },
   { path: '/body/manual?mode=visual', title: 'Comparar siluetas', description: 'Elige el rango que más se parece a ti.', icon: 'body' },
   { path: '/body/manual?mode=known', title: 'Ya conozco mi %', description: 'Báscula, plicómetro, DEXA…', icon: 'chart' },
 ];
 
 export function Body() {
-  const today = todayLocalISODate();
+  const today = useLocalDay();
+  const [method, setMethod] = useState('');
+  const [date, setDate] = useState('');
+  const [limit, setLimit] = useState(10);
+  const [message, setMessage] = useState('');
   const [savingCombined, setSavingCombined] = useState(false);
   const data = useLiveQuery(async () => {
     const ctx = await loadPlanContext(db, today);
     const [active, history, combined] = await Promise.all([
       getActiveAssessment(db),
-      listAssessments(db, 20),
+      listAssessments(db, Infinity),
       ctx ? getCombinedSuggestion(db, today, ctx.profile.sex) : Promise.resolve(null),
     ]);
     return { ctx, active, history, combined };
@@ -44,16 +51,24 @@ export function Body() {
     );
   }
 
+  const filtered = history.filter(row => (!method || row.method === method) && (!date || row.date === date));
   const remove = async (a: BodyAssessment) => {
     if (!confirmAction(`¿Eliminar la evaluación del ${formatShortDate(a.date)} (${formatNumber(a.bodyFatPct, 1)} %)?`)) return;
-    await deleteAssessment(db, a.id);
-    await recalculatePlan(db, today);
+    await changeRecord(a.id, 'delete');
+  };
+
+  const changeRecord = async (id: number, action: 'delete' | 'activate') => {
+    setMessage('');
+    try { await updateAssessment(db, id, action, today); }
+    catch (e) { setMessage(describeError(e)); }
   };
 
   const useCombined = async () => {
     setSavingCombined(true);
     try {
       await saveCombinedEstimate(db, today, ctx.profile.sex);
+    } catch (e) {
+      setMessage(describeError(e));
     } finally {
       setSavingCombined(false);
     }
@@ -62,12 +77,14 @@ export function Body() {
   return (
     <Page withTabBar>
       <header className="pt-3">
-        <p className="text-sm text-muted">Composición y recomendaciones</p>
+        <p className="text-sm text-muted">Evaluaciones e historial</p>
         <h1 className="text-[26px] font-bold leading-tight text-ink">Tu cuerpo <span aria-hidden>💪</span></h1>
       </header>
 
-      <CompositionCard ctx={ctx} active={active} />
-      <RecommendationCard ctx={ctx} today={today} />
+      {message && <Notice tone="error" text={message} />}
+      {ctx.age >= 18 ? <CompositionCard ctx={ctx} active={active} /> :
+        <Notice text="Las estimaciones de composición son orientativas. El historial es privado y puedes guardar varias evaluaciones sin cambiar tu meta deportiva." />}
+      {ctx.age >= 18 && <RecommendationCard ctx={ctx} today={today} />}
 
       {combined ? (
         <Card title="Combinar métodos" emoji="🧮">
@@ -96,15 +113,42 @@ export function Body() {
         ))}
       </Card>
 
+      <MeasurementChart rows={history} today={today} />
       {history.length > 0 ? (
         <Card title="Historial" emoji="🗂️">
-          {history.map((a) => (
+          <label className="text-sm text-muted">Método de registro
+            <select className="mt-1 block w-full rounded-xl bg-elevated p-3 text-ink" value={method}
+              onChange={e => { setMethod(e.target.value); setLimit(10); }}>
+              <option value="">Todos los métodos</option>
+              {Object.entries(METHOD_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <label className="text-sm text-muted">Fecha del registro
+            <input type="date" className="mt-1 block w-full min-w-0 rounded-xl bg-elevated p-3 text-ink" max={today}
+              value={date} onChange={e => { setDate(e.target.value); setLimit(10); }} />
+          </label>
+          <div className="flex items-center justify-between gap-2 text-xs text-muted">
+            <span role="status">{filtered.length} de {history.length} registros</span>
+            {(method || date) && <button className="tap py-3 font-semibold text-accent" onClick={() => {
+              setDate(''); setMethod(''); setLimit(10);
+            }}>Limpiar filtros</button>}
+          </div>
+          {!filtered.length && <p className="text-sm text-muted">No hay registros para esta selección.</p>}
+          {filtered.slice(0, limit).map((a) => (
             <div key={a.id} className="flex items-center gap-3 py-1">
               <div className="flex-1">
                 <p className="text-sm text-ink">
-                  {formatShortDate(a.date)} · {METHOD_LABELS[a.method]}
+                  {formatShortDate(a.date)} {a.date.slice(0, 4)} · {METHOD_LABELS[a.method]}
                   {a.isActive ? ' · activa' : ''}
                 </p>
+                {a.scan && <p className="text-xs text-muted">
+                  {methods[methodOf(a)!]} · Encuadre aceptado
+                </p>}
+                {a.calibration && <p className="text-xs text-muted">
+                  Ajuste guardado para {a.calibration.view === 'dual' ? 'dos vistas' : 'frontal'}
+                </p>}
+                {a.notes && <p className="break-words text-xs text-muted">{a.notes}</p>}
+                {!a.isActive && <button type="button" className="tap py-2 text-xs font-semibold text-accent" onClick={() => void changeRecord(a.id, 'activate')}>Usar como referencia</button>}
                 {a.waistCm ? (
                   <p className="text-xs text-muted">
                     Cuello {formatNumber(a.neckCm ?? 0, 1)} · Cintura {formatNumber(a.waistCm, 1)}
@@ -118,6 +162,7 @@ export function Body() {
               </button>
             </div>
           ))}
+          {filtered.length > limit && <Button label="Ver más registros" variant="secondary" onClick={() => setLimit(limit + 10)} />}
         </Card>
       ) : null}
     </Page>

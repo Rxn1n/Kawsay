@@ -1,7 +1,7 @@
 import { addDays } from '../core/dateUtils';
 import type { ISODate } from '../core/types';
 import type { DailyTotals, Meal } from '../db/models';
-import { getDailyTotals, getMealsForDate, getWeightOn, getWeightsBetween } from '../db/repositories';
+import { totalsOf, orderedMeals, getWeightsBetween } from '../db/repositories';
 import type { Db } from '../db/db';
 import { loadPlanContext, type PlanContext } from './planService';
 import { runWeeklyRegulationIfDue, type WeeklyCheck } from './weeklyRegulation';
@@ -20,6 +20,7 @@ export interface DashboardData {
   week: { date: ISODate; kcal: number }[];
   /** Días seguidos con al menos una comida registrada. */
   streak: number;
+  mealStats: { days: number; entries: number; distinct: number; frequent: string[] };
   /** Pesos de los últimos 14 días, para la mini gráfica. */
   weights: { date: ISODate; weightKg: number }[];
 }
@@ -40,6 +41,24 @@ function average(values: number[]): number | null {
   return Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 100) / 100;
 }
 
+/** Solo pide claves distintas al índice si la racha alcanza el límite semanal. */
+export async function mealStreak(db: Db, days: ReadonlySet<ISODate>, today: ISODate) {
+  let length = loggingStreak(days, today);
+  const offset = days.has(today) ? 0 : 1;
+  if (length + offset < 7) return length;
+  let end = addDays(today, -7);
+  for (;;) {
+    const start = addDays(end, -89);
+    const keys = await db.daily_meals.where('eaten_on').between(start, end, true, true).uniqueKeys();
+    const seen = new Set(keys);
+    while (seen.has(end)) {
+      length++;
+      end = addDays(end, -1);
+    }
+    if (end >= start) return length;
+  }
+}
+
 export type DashboardSnapshot = Omit<DashboardData, 'weekly'>;
 
 /**
@@ -50,20 +69,24 @@ export async function loadDashboardData(db: Db, today: ISODate): Promise<Dashboa
   const ctx = await loadPlanContext(db, today);
   if (!ctx) return null;
 
-  const [totals, meals, todayWeight, last14, recentMeals] = await Promise.all([
-    getDailyTotals(db, today),
-    getMealsForDate(db, today),
-    getWeightOn(db, today),
+  const currentFrom = addDays(today, -6);
+  const [last14, recentMeals] = await Promise.all([
     getWeightsBetween(db, addDays(today, -13), today),
-    db.daily_meals.where('eaten_on').between(addDays(today, -89), today, true, true).toArray(),
+    db.daily_meals.where('eaten_on').between(currentFrom, today, true, true).toArray(),
   ]);
+  const todayWeight = last14.find(w => w.date === today);
+  const todayRows = recentMeals.filter(r => r.eaten_on === today);
+  const totals = totalsOf(todayRows);
+  const meals = orderedMeals(todayRows);
   const kcalByDay = new Map<ISODate, number>();
   for (const m of recentMeals) kcalByDay.set(m.eaten_on, (kcalByDay.get(m.eaten_on) ?? 0) + m.kcal);
   const week = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(today, i - 6);
     return { date, kcal: Math.round(kcalByDay.get(date) ?? 0) };
   });
-  const currentFrom = addDays(today, -6);
+  const thisWeek = recentMeals;
+  const counts = new Map<string, number>();
+  for (const m of thisWeek) counts.set(m.food_name, (counts.get(m.food_name) ?? 0) + 1);
   const current = last14.filter((w) => w.date >= currentFrom).map((w) => w.weightKg);
   const previous = last14.filter((w) => w.date < currentFrom).map((w) => w.weightKg);
   const weekAvgKg = average(current);
@@ -75,7 +98,14 @@ export async function loadDashboardData(db: Db, today: ISODate): Promise<Dashboa
     meals,
     todayWeightKg: todayWeight?.weightKg ?? null,
     week,
-    streak: loggingStreak(new Set(kcalByDay.keys()), today),
+    mealStats: {
+      days: new Set(thisWeek.map(m => m.eaten_on)).size,
+      entries: thisWeek.length,
+      distinct: counts.size,
+      frequent: [...counts].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 3)
+        .map(([name, n]) => name + ' × ' + n),
+    },
+    streak: await mealStreak(db, new Set(kcalByDay.keys()), today),
     weights: last14.map((w) => ({ date: w.date, weightKg: w.weightKg })),
     weekAvgKg,
     weekAvgDeltaKg:

@@ -1,3 +1,5 @@
+import { Brand, Sierra } from '../components/Sierra';
+import { FOCUS, TEEN_NOTE } from '../features/plan/focus';
 import { useMemo, useState } from 'react';
 
 import { Icon, type IconName } from '../components/Icon';
@@ -20,9 +22,9 @@ import { completeOnboarding, previewPlan } from '../services/planService';
 // ───────────────────────────── Bienvenida ─────────────────────────────
 
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'lock', title: 'Tus datos no salen del teléfono', text: 'Sin cuentas ni servidores. Todo se guarda en tu dispositivo.' },
-  { icon: 'calculator', title: 'Plan basado en fórmulas científicas', text: 'Calorías y macros con Mifflin-St Jeor o Katch-McArdle.' },
-  { icon: 'trend', title: 'Se ajusta a tu progreso real', text: 'Cada semana revisamos tu peso promedio y afinamos tus calorías, explicando por qué.' },
+  { icon: 'meal', title: 'Organiza tus comidas', text: 'Escanea un plato o prepara tu menú semanal.' },
+  { icon: 'trend', title: 'Conoce tu ritmo', text: 'Consulta tu hidratación, energía y descanso.' },
+  { icon: 'lock', title: 'Sin cuenta y sin conexión', text: 'Tus registros se guardan en este dispositivo.' },
 ];
 
 export function InstallHint() {
@@ -41,18 +43,15 @@ export function InstallHint() {
 export function Welcome() {
   return (
     <Page footer={<Button label="Empezar" onClick={() => navigate('/onboarding/basics')} />}>
-      <div className="flex flex-col items-center gap-3 pt-10 pb-4">
-        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-elevated text-accent">
-          <Icon name="dumbbell" size={44} />
-        </div>
-        <h1 className="text-4xl font-bold text-ink">Kawsay</h1>
-        <p className="text-center text-sm italic text-accent">«vida» en kichwa</p>
-        <p className="text-center text-base text-muted">Tu entrenador de nutrición gratuito, abierto y sin conexión.</p>
+      <div className="welcome-art">
+        <Sierra />
+        <h1><Brand /></h1>
+        <p>Tu diario de alimentación<br />y bienestar.</p>
       </div>
       <InstallHint />
       {FEATURES.map((f) => (
-        <div key={f.title} className="flex gap-4 rounded-2xl bg-card p-4">
-          <Icon name={f.icon} size={26} className="text-accent" />
+        <div key={f.title} className="welcome-row flex gap-3 items-center">
+          <span className="grid size-11 place-items-center rounded-2xl bg-accent/10 text-accent"><Icon name={f.icon} size={21} /></span>
           <div className="flex flex-1 flex-col gap-1">
             <p className="text-base font-semibold text-ink">{f.title}</p>
             <p className="text-sm leading-5 text-muted">{f.text}</p>
@@ -115,7 +114,7 @@ export function Activity() {
   const { draft, update } = useOnboarding();
   return (
     <Page footer={<Button label="Continuar" disabled={!draft.activityLevel} onClick={() => navigate('/onboarding/body-fat')} />}>
-      <StepHeader step={2} title="¿Qué tan activo eres?" subtitle="Si dudas entre dos niveles, elige el más bajo: la revisión semanal corregirá la diferencia." />
+      <StepHeader step={2} title="¿Qué tan activo eres?" subtitle="Elige la opción más cercana a tu semana habitual. Puedes cambiarla más adelante." />
       <div className="flex flex-col gap-2" role="radiogroup">
         {ACTIVITY_OPTIONS.map((o) => (
           <OptionCard key={o.value} title={o.title} description={o.description} selected={draft.activityLevel === o.value} onClick={() => update({ activityLevel: o.value })} />
@@ -131,7 +130,7 @@ const MODES: { value: BodyFatMode; title: string; description: string; icon: Ico
   { value: 'visual', title: 'Comparar siluetas', description: 'Elige la descripción que más se parece a ti.', icon: 'body' },
   { value: 'tape', title: 'Medidas con cinta', description: 'Cuello, cintura (y cadera). Fórmula de la Marina de EE. UU.', icon: 'resize' },
   { value: 'known', title: 'Ya conozco mi %', description: 'De una báscula, plicómetro o DEXA.', icon: 'chart' },
-  { value: 'skip', title: 'Omitir por ahora', description: 'Usaremos Mifflin-St Jeor. Luego puedes analizar una foto en la pestaña Cuerpo.', icon: 'forward' },
+  { value: 'skip', title: 'Omitir por ahora', description: 'Continuar sin una medición inicial.', icon: 'forward' },
 ];
 
 export function BodyFat() {
@@ -152,7 +151,7 @@ export function BodyFat() {
   };
   return (
     <Page footer={<Button label="Continuar" disabled={!canContinue} onClick={next} />}>
-      <StepHeader step={3} title="Composición corporal" subtitle="Opcional. Con tu % de grasa calculamos tu masa magra y un gasto energético más preciso." />
+      <StepHeader step={3} title="Composición corporal" subtitle="Este paso es opcional. Puedes añadir mediciones desde Cuerpo cuando quieras." />
       <div className="flex flex-col gap-2" role="radiogroup">
         {MODES.map((m) => (
           <OptionCard key={m.value} title={m.title} description={m.description} icon={m.icon} selected={draft.bodyFatMode === m.value} onClick={() => update({ bodyFatMode: m.value })} />
@@ -174,10 +173,13 @@ const GOALS: { value: Goal; description: string; icon: IconName }[] = [
   { value: 'bulk', description: 'Ganar músculo con un superávit controlado (+0,25 % a +0,5 % por semana).', icon: 'plus' },
 ];
 
+const ATHLETIC = { bulk: FOCUS.strength, cut: FOCUS.agility, maintain: FOCUS.energy };
+
 export function GoalStep() {
   const { draft, update, reset } = useOnboarding();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const teen = Number(draft.age) < 18;
   const input = useMemo(() => draftToInput(draft), [draft]);
   const plan = useMemo(() => {
     if (!input) return null;
@@ -214,11 +216,11 @@ export function GoalStep() {
       <StepHeader step={4} title="¿Cuál es tu objetivo?" subtitle="Podrás cambiarlo cuando quieras desde Ajustes." />
       <div className="flex flex-col gap-2" role="radiogroup">
         {GOALS.map((g) => (
-          <OptionCard key={g.value} title={GOAL_LABELS[g.value]} description={g.description} icon={g.icon} selected={draft.goal === g.value} onClick={() => update({ goal: g.value })} />
+          <OptionCard key={g.value} title={teen ? ATHLETIC[g.value].label : GOAL_LABELS[g.value]} description={teen ? ATHLETIC[g.value].description : g.description} icon={g.icon} selected={draft.goal === g.value} onClick={() => update({ goal: g.value })} />
         ))}
       </div>
       {!input && draft.goal ? <Notice tone="warn" text="Faltan datos de los pasos anteriores. Vuelve atrás para completarlos." /> : null}
-      {plan ? (
+      {teen ? <Notice text={TEEN_NOTE} /> : plan ? (
         <Card title="Tu plan inicial">
           <div className="flex items-end gap-2">
             <span className="text-4xl font-bold text-ink">{plan.targetKcal}</span>

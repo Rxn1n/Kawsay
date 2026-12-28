@@ -1,11 +1,17 @@
+import { clearSearchViews } from '../features/food/searchViews';
+import { resetReminders } from '../lib/reminderStore';
+import { resetAppearance } from '../lib/appearance';
+import { AppearancePicker } from '../components/Appearance';
+import { FOCUS, FOCUS_KEYS, TEEN_NOTE } from '../features/plan/focus';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { describeError as errorMessage } from '../db/resilience';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button, Card, Chip, Loading, Notice, Page, confirmAction } from '../components/ui';
-import { todayLocalISODate } from '../core/dateUtils';
+import { useLocalDay } from '../lib/lifecycle';
 import { GOAL_LABELS } from '../core/metabolism';
 import type { ActivityLevel, Goal } from '../core/types';
-import { countBackupRows, resetAllData, restoreBackup } from '../db/backup';
+import { type BackupFile, prepareBackup, countBackupRows, resetAllData, restoreBackup } from '../db/backup';
 import { db } from '../db/db';
 import { listAdjustments, updateProfile } from '../db/repositories';
 import { formatKg, formatShortDate } from '../lib/format';
@@ -27,18 +33,31 @@ const ACTIVITY: { value: ActivityLevel; label: string }[] = [
 ];
 const MODEL_TITLES: Record<ModelKind, string> = { food: 'Clasificador de comida', pose: 'Pose y silueta' };
 
-const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Ocurrió un error inesperado.');
+async function modelList() {
+  return (await db.ml_models.toCollection().primaryKeys()).map(id => ({ id }));
+}
+
+function backupDate(date: string) {
+  const time = Date.parse(date);
+  return Number.isFinite(time) ? new Date(time).toLocaleString('es-EC') : 'Fecha desconocida';
+}
 
 export function Settings() {
-  const today = todayLocalISODate();
+  const today = useLocalDay();
   const fileRef = useRef<HTMLInputElement>(null);
   const data = useLiveQuery(async () => ({
     ctx: await loadPlanContext(db, today),
     history: await listAdjustments(db, 5),
-    customModels: await db.ml_models.toArray(),
+    customModels: await modelList(),
   }), [today]);
   const [busy, setBusy] = useState<null | 'export' | 'import' | 'reset'>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+
+  const [preview, setPreview] = useState<BackupFile | null>(null);
+  const review = useRef<HTMLDivElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (preview) review.current?.scrollIntoView({ block: 'center' }); }, [preview]);
+  useEffect(() => { if (message) feedback.current?.scrollIntoView({ block: 'center' }); }, [message]);
 
   if (!data) return <Loading />;
   const { ctx, history, customModels } = data;
@@ -82,14 +101,30 @@ export function Settings() {
   };
 
   const onImportFile = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || busy) return;
+    setPreview(null);
     setBusy('import');
     setMessage(null);
     try {
       const backup = await readBackupFile(file);
-      const when = backup.exportedAt ? ` del ${formatShortDate(backup.exportedAt.slice(0, 10))}` : '';
-      if (!confirmAction(`Se reemplazarán TODOS tus datos por el respaldo${when} (${countBackupRows(backup)} registros). No se puede deshacer. ¿Continuar?`)) return;
-      const { rows } = await restoreBackup(db, backup);
+      prepareBackup(backup);
+      setPreview(backup);
+    } catch (e) {
+      setMessage({ tone: 'error', text: errorMessage(e, 'No se pudo leer el respaldo.') });
+    } finally {
+      setBusy(null);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const applyBackup = async () => {
+    if (!preview || busy || !confirmAction('¿Reemplazar tus registros locales con esta copia? No se puede deshacer.')) return;
+    setBusy('import');
+    setMessage(null);
+    try {
+      const { rows } = await restoreBackup(db, preview);
+      clearSearchViews();
+      setPreview(null);
       setMessage({ tone: 'success', text: `Respaldo restaurado (${rows} registros).` });
     } catch (e) {
       setMessage({ tone: 'error', text: `No se restauró nada: ${errorMessage(e)}` });
@@ -100,10 +135,13 @@ export function Settings() {
   };
 
   const onReset = async () => {
-    if (!confirmAction('Se eliminarán tu perfil, pesos, comidas y evaluaciones de este teléfono. Exporta un respaldo antes si quieres conservarlos. ¿Borrar todo?')) return;
+    if (!confirmAction('Se eliminarán el perfil, las preferencias visuales, los recordatorios locales, la despensa, los registros de Kawsay y el vínculo con KAGE. Se conservarán los modelos importados. Exporta un respaldo antes si quieres conservarlos. ¿Borrar todo?')) return;
     setBusy('reset');
     try {
       await resetAllData(db);
+      clearSearchViews();
+      resetAppearance();
+      resetReminders();
       navigate('/onboarding', { replace: true });
     } catch (e) {
       setMessage({ tone: 'error', text: errorMessage(e) });
@@ -123,11 +161,14 @@ export function Settings() {
   return (
     <Page withTabBar>
       <h1 className="pt-2 text-2xl font-bold text-ink">Ajustes</h1>
-      {message ? <Notice tone={message.tone} text={message.text} /> : null}
+      <Button label="Almacenamiento y conexión" icon="folder" variant="secondary" onClick={() => navigate('/storage')} />
+      <Button label="Recordatorios" variant="secondary" icon="bell" onClick={() => navigate('/reminders')} />
+      <Card title="Apariencia" icon="palette"><AppearancePicker /></Card>
+      {message ? <div ref={feedback} role="status"><Notice tone={message.tone} text={message.text} /></div> : null}
       <InstallHint />
 
       <Card title="Perfil">
-        {rows.map(([label, value]) => (
+        {rows.filter(([label]) => ctx.age >= 18 || label !== 'Meta actual').map(([label, value]) => (
           <div key={label} className="flex justify-between gap-4 text-sm">
             <span className="text-muted">{label}</span>
             <span className="text-right text-ink">{value}</span>
@@ -135,14 +176,21 @@ export function Settings() {
         ))}
       </Card>
 
-      <Card title="Objetivo">
+      {ctx.age < 18 ? <Card title="Meta de entrenamiento">
+        <div className="flex flex-wrap gap-2">
+          {FOCUS_KEYS.map(key => <Chip key={key} label={FOCUS[key].label}
+            selected={(profile.focus ?? 'energy') === key}
+            onClick={() => void run(() => updateProfile(db, { focus: key, goal: 'maintain', autoAdjust: false, targetKcal: null }))} />)}
+        </div>
+        <p className="text-sm text-muted">{TEEN_NOTE}</p>
+      </Card> : <Card title="Objetivo">
         <div className="flex flex-wrap gap-2">
           {GOALS.map((g) => (
             <Chip key={g} label={GOAL_LABELS[g]} selected={profile.goal === g} onClick={() => onGoal(g)} />
           ))}
         </div>
         <p className="text-xs text-muted">Objetivo actual desde el {formatShortDate(profile.goalStartedOn)}.</p>
-      </Card>
+      </Card>}
 
       <Card title="Nivel de actividad">
         <div className="flex flex-wrap gap-2">
@@ -157,7 +205,7 @@ export function Settings() {
         </div>
       </Card>
 
-      <Card
+      {ctx.age >= 18 && <Card
         title="Ajuste automático semanal"
         right={
           <label className="relative inline-flex cursor-pointer items-center">
@@ -184,14 +232,14 @@ export function Settings() {
             <p className="text-sm leading-5 text-ink">{h.reason}</p>
           </div>
         ))}
-      </Card>
+      </Card>}
 
       {customModels.length > 0 ? (
         <Card title="Modelos importados">
           {customModels.map((m) => (
             <div key={m.id} className="flex items-center justify-between gap-3 text-sm">
               <span className="text-ink">
-                {MODEL_TITLES[m.id]} · <span className="text-muted">{m.name}</span>
+                {MODEL_TITLES[m.id]}
               </span>
               <Button
                 label="Quitar"
@@ -209,14 +257,33 @@ export function Settings() {
         </Card>
       ) : null}
 
+      <Card title="RXN–KAGE" tone="violet">
+        <p className="text-sm text-muted">Trae tus entrenamientos al calendario y consulta cómo te sentiste en esos días.</p>
+        <Button variant="secondary" label="Conexión con KAGE" icon="dumbbell" onClick={() => navigate('/kage')} />
+      </Card>
       <Card title="Tus datos">
         <p className="text-sm leading-5 text-muted">
           Todo vive en este teléfono (IndexedDB). Exporta un respaldo JSON para guardarlo en Archivos o pasarlo a otro dispositivo. También acepta respaldos de la versión nativa.
         </p>
-        <Button label="Exportar respaldo" icon="download" variant="secondary" loading={busy === 'export'} onClick={() => void onExport()} />
-        <Button label="Importar respaldo" icon="upload" variant="secondary" loading={busy === 'import'} onClick={() => fileRef.current?.click()} />
+        <Button label="Exportar respaldo" icon="download" variant="secondary" disabled={!!busy} loading={busy === 'export'} onClick={() => void onExport()} />
+        <Button label="Importar respaldo" icon="upload" variant="secondary" disabled={!!busy} loading={busy === 'import'} onClick={() => fileRef.current?.click()} />
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onImportFile(e.target.files?.[0])} />
-        <Button label="Borrar todos los datos" variant="danger" loading={busy === 'reset'} onClick={() => void onReset()} />
+        {preview && <div ref={review} className="flex flex-col gap-3 rounded-2xl bg-elevated p-4 text-sm">
+          <h3 className="font-bold">Revisar respaldo</h3>
+          <p>{backupDate(preview.exportedAt)} · {countBackupRows(preview)} registros con catálogo</p>
+          <dl className="grid grid-cols-[1fr_auto] gap-1">
+            <dt>Entradas de comida</dt><dd>{preview.tables.daily_meals.length}</dd>
+            <dt>Hidratación</dt><dd>{preview.tables.hydration.length}</dd>
+            <dt>Semanas de menú</dt><dd>{preview.tables.meal_weeks.length}</dd>
+            <dt>Lotes en despensa</dt><dd>{preview.tables.pantry_lots.length}</dd>
+            <dt>Registros diarios</dt><dd>{preview.tables.check_ins.length}</dd>
+            <dt>Evaluaciones</dt><dd>{preview.tables.body_assessments.length}</dd>
+          </dl>
+          <Notice tone="warn" text="Restaurar reemplazará tus registros actuales. Puedes exportarlos antes de continuar." />
+          <Button label="Cancelar" variant="secondary" disabled={!!busy} onClick={() => setPreview(null)} />
+          <Button label="Restaurar ahora" variant="danger" disabled={!!busy} onClick={() => void applyBackup()} />
+        </div>}
+        <Button disabled={!!busy || !!preview} label="Borrar todos los datos" variant="danger" loading={busy === 'reset'} onClick={() => void onReset()} />
       </Card>
 
       <p className="pt-2 text-center text-xs text-muted">Kawsay {APP_VERSION} · Open source (MIT) · Sin cuentas ni servidores</p>

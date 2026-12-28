@@ -1,8 +1,15 @@
+import { UpdateNotice } from '../components/UpdateNotice';
+import { AssistantLink } from '../components/AssistantLink';
+import { Brand, Sierra } from '../components/Sierra';
+import { AppearanceDialog } from '../components/Appearance';
+import { ProgressShortcut } from '../features/dashboard/ProgressShortcut';
+import { WaterCard } from '../features/dashboard/WaterCard';
+import { FOCUS } from '../features/plan/focus';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 
-import { Loading, Notice, Page, Pill } from '../components/ui';
-import { todayLocalISODate } from '../core/dateUtils';
+import { Card, Loading, Notice, Page } from '../components/ui';
+import { useLocalDay } from '../lib/lifecycle';
 import { db } from '../db/db';
 import { PlanCard, WeeklyCheckCard, WeightCard } from '../features/dashboard/DashboardCards';
 import { DaySummaryCard, MealsCard, NoMealsHint, QuickActions, TipCard, WeekCard, greeting } from '../features/dashboard/HomeCards';
@@ -11,7 +18,7 @@ import { loadDashboardData } from '../services/dashboardService';
 import { runWeeklyRegulationIfDue, type WeeklyCheck } from '../services/weeklyRegulation';
 
 export function Dashboard() {
-  const today = todayLocalISODate();
+  const today = useLocalDay();
   const [weekly, setWeekly] = useState<WeeklyCheck | null>(null);
 
   // La revisión semanal escribe en la base, así que va aparte de la consulta reactiva.
@@ -38,30 +45,63 @@ export function Dashboard() {
   }
 
   const { ctx, totals, meals } = data;
+  const teen = ctx.age < 18;
+  const focus = FOCUS[ctx.profile.focus ?? 'energy'];
   const target = { proteinG: ctx.plan.macros.proteinG, carbsG: ctx.plan.macros.carbsG, fatG: ctx.plan.macros.fatG };
   const name = ctx.profile.displayName?.trim();
 
   return (
-    <Page withTabBar>
-      <header className="flex items-end justify-between gap-3 pt-3">
-        <div className="min-w-0">
-          <p className="text-sm text-muted first-letter:uppercase">{formatLongDate(today)}</p>
-          <h1 className="truncate text-[26px] font-bold leading-tight text-ink">
-            {greeting()}
-            {name ? `, ${name}` : ''} <span aria-hidden>👋</span>
-          </h1>
-        </div>
-        {data.streak > 1 ? <Pill tone="sun" text={`🔥 ${data.streak}`} /> : null}
+    <Page dashboard withTabBar>
+      <header className="flex items-center justify-between gap-2">
+        <Brand />
+        <p className="ml-auto text-xs font-medium text-muted first-letter:uppercase">{formatLongDate(today)}</p>
+        <AppearanceDialog />
       </header>
-      <DaySummaryCard consumedKcal={totals.kcal} targetKcal={ctx.plan.targetKcal} consumed={totals} target={target} />
-      <QuickActions />
-      {meals.length === 0 ? <NoMealsHint /> : null}
-      <MealsCard meals={meals} targetKcal={ctx.plan.targetKcal} />
-      <WeekCard week={data.week} targetKcal={ctx.plan.targetKcal} streak={data.streak} />
-      <WeightCard today={today} todayWeightKg={data.todayWeightKg} weekAvgKg={data.weekAvgKg} weekAvgDeltaKg={data.weekAvgDeltaKg} weights={data.weights} />
-      <TipCard today={today} />
-      <WeeklyCheckCard weekly={weekly} />
-      <PlanCard ctx={ctx} />
+      <UpdateNotice compact />
+      <section className="day-hero">
+        <Sierra />
+        <div className="day-copy">
+          <h1>{greeting()}{name && <span>, {name}</span>}</h1>
+          {teen ? <details>
+            <summary>{focus.label}</summary>
+            <p>{focus.description}</p>
+          </details> : <p>{meals.length ? 'Registros de hoy · ' + meals.length : 'Tu diario de hoy'}</p>}
+          {data.streak > 1 && <small>{data.streak} días seguidos</small>}
+        </div>
+      </section>
+      <div className="day-columns">
+        <div className="day-stack">
+          <QuickActions />
+          <WaterCard key={today} today={today} />
+          <AssistantLink today={today} />
+          <ProgressShortcut today={today} />
+        </div>
+        <div className="day-stack">
+          {!teen && <DaySummaryCard consumedKcal={totals.kcal} targetKcal={ctx.plan.targetKcal} consumed={totals} target={target} />}
+          {meals.length === 0 ? <NoMealsHint /> : null}
+          <MealsCard meals={meals} targetKcal={teen ? null : ctx.plan.targetKcal} />
+          {data.mealStats.entries > 0 && (
+            <Card title="Últimos 7 días" icon="chart">
+              <div className="grid grid-cols-3 gap-2 text-center">
+                {[[data.mealStats.days, 'Días con datos'], [data.mealStats.entries, 'Registros'], [data.mealStats.distinct, 'Alimentos distintos']].map(([n, label]) => (
+                  <div key={label} className="rounded-xl bg-elevated px-1 py-3">
+                    <strong className="block text-xl text-accent">{n}</strong>
+                    <span className="text-xs text-muted">{label}</span>
+                  </div>
+                ))}
+              </div>
+              {!!data.mealStats.frequent.length && <p className="text-sm text-muted">Más frecuentes · {data.mealStats.frequent.join(' · ')}</p>}
+            </Card>
+          )}
+          {!teen && <>
+            <WeekCard week={data.week} targetKcal={ctx.plan.targetKcal} streak={data.streak} />
+            <WeightCard today={today} todayWeightKg={data.todayWeightKg} weekAvgKg={data.weekAvgKg} weekAvgDeltaKg={data.weekAvgDeltaKg} weights={data.weights} />
+            <TipCard today={today} />
+            <WeeklyCheckCard weekly={weekly} />
+            <PlanCard ctx={ctx} />
+          </>}
+        </div>
+      </div>
     </Page>
   );
 }

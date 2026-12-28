@@ -20,6 +20,7 @@ export interface NewBodyAssessment {
   knownSource?: KnownBodyFatSource | null;
   visualReferenceId?: string | null;
   calibration?: SilhouetteCalibration | null;
+  scan?: BodyAssessment['scan'];
   notes?: string | null;
 }
 
@@ -52,6 +53,7 @@ export async function addBodyAssessment(
     hip_cm: a.hipCm ?? null,
     known_source: a.knownSource ?? null,
     visual_reference_id: a.visualReferenceId ?? null,
+    scan_json: a.scan ? JSON.stringify(a.scan) : null,
     calibration_json: a.calibration ? JSON.stringify(a.calibration) : null,
     is_active: activate ? 1 : 0,
     notes: a.notes ?? null,
@@ -80,10 +82,13 @@ export async function listAssessmentsSince(db: Db, from: ISODate): Promise<BodyA
 }
 
 /** Calibración de silueta más reciente guardada (de una medición con cinta). */
-export async function getLatestCalibration(db: Db): Promise<SilhouetteCalibration | null> {
+export async function getLatestCalibration(db: Db, view: 'front' | 'dual' = 'front'): Promise<SilhouetteCalibration | null> {
   const rows = await db.body_assessments.toArray();
-  const row = rows.filter((r) => r.calibration_json !== null).sort(newestFirst)[0];
-  return row ? mapBodyAssessment(row).calibration : null;
+  for (const r of rows.filter(r => r.method === 'navy' && r.calibration_json).sort(newestFirst)) {
+    const cal = mapBodyAssessment(r).calibration;
+    if (cal && (cal.view ?? 'front') === view) return cal;
+  }
+  return null;
 }
 
 export async function deleteAssessment(db: Db, id: number): Promise<void> {

@@ -1,3 +1,4 @@
+import { readScan, type ScanInfo } from '../core/scan';
 import type {
   ActivityLevel,
   AdjustmentStatus,
@@ -21,7 +22,10 @@ export const toSqlBool = (v: boolean): number => (v ? 1 : 0);
 
 // ───────────────────────────── Perfil ─────────────────────────────
 
+export type Focus = 'strength' | 'agility' | 'energy';
+
 export interface ProfileRow {
+  focus?: Focus | null;
   id: number;
   display_name: string | null;
   sex: BiologicalSex;
@@ -43,6 +47,7 @@ export interface ProfileRow {
 }
 
 export interface Profile {
+  focus?: Focus | null;
   displayName: string | null;
   sex: BiologicalSex;
   birthDate: ISODate;
@@ -65,6 +70,7 @@ export function mapProfile(r: ProfileRow): Profile {
     displayName: r.display_name,
     sex: r.sex,
     birthDate: r.birth_date,
+    focus: r.focus,
     heightCm: r.height_cm,
     activityLevel: r.activity_level,
     goal: r.goal,
@@ -115,6 +121,7 @@ export interface Portion {
 }
 
 export interface FoodRow {
+  recipe_json?: string | null;
   id: number;
   seed_key: string | null;
   barcode: string | null;
@@ -203,6 +210,8 @@ export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 export type EntryMethod = 'search' | 'barcode' | 'photo' | 'manual' | 'quick_add';
 
 export interface MealRow {
+  request_id?: string | null;
+  photo_hint?: string | null;
   id: number;
   eaten_on: ISODate;
   meal_type: MealType;
@@ -284,6 +293,7 @@ export interface BodyAssessmentRow {
   known_source: KnownBodyFatSource | null;
   visual_reference_id: string | null;
   calibration_json: string | null;
+  scan_json?: string | null;
   is_active: number;
   notes: string | null;
   created_at: string;
@@ -306,6 +316,7 @@ export interface BodyAssessment {
   knownSource: KnownBodyFatSource | null;
   visualReferenceId: string | null;
   calibration: SilhouetteCalibration | null;
+  scan?: ScanInfo | null;
   isActive: boolean;
   notes: string | null;
 }
@@ -315,7 +326,9 @@ function parseCalibration(json: string | null): SilhouetteCalibration | null {
   try {
     const v = JSON.parse(json) as Partial<SilhouetteCalibration>;
     if (typeof v.neck === 'number' && typeof v.waist === 'number' && typeof v.hip === 'number') {
-      return { neck: v.neck, waist: v.waist, hip: v.hip };
+      if (![v.neck, v.waist, v.hip].every(n => n >= 0.75 && n <= 1.25)) return null;
+      if (v.view != null && v.view !== 'front' && v.view !== 'dual') return null;
+      return { neck: v.neck, waist: v.waist, hip: v.hip, ...(v.view ? { view: v.view } : {}) };
     }
   } catch {
     // ignorar calibraciones corruptas
@@ -340,6 +353,7 @@ export const mapBodyAssessment = (r: BodyAssessmentRow): BodyAssessment => ({
   knownSource: r.known_source,
   visualReferenceId: r.visual_reference_id,
   calibration: parseCalibration(r.calibration_json),
+  scan: readScan(r.scan_json),
   isActive: fromSqlBool(r.is_active),
   notes: r.notes,
 });

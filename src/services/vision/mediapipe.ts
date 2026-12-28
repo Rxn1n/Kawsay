@@ -1,9 +1,9 @@
-import {
+import type {
   FilesetResolver,
   ImageClassifier,
   PoseLandmarker,
-  type ImageClassifierOptions,
-  type PoseLandmarkerOptions,
+  ImageClassifierOptions,
+  PoseLandmarkerOptions,
 } from '@mediapipe/tasks-vision';
 
 import type { Db } from '../../db/db';
@@ -18,8 +18,8 @@ const WASM_PATH = `${import.meta.env.BASE_URL}mediapipe/wasm`;
 type Fileset = Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
 let filesetPromise: Promise<Fileset> | null = null;
 
-function getFileset(): Promise<Fileset> {
-  filesetPromise ??= FilesetResolver.forVisionTasks(WASM_PATH).catch((e: unknown) => {
+export function getFileset(): Promise<Fileset> {
+  filesetPromise ??= import('@mediapipe/tasks-vision').then(({ FilesetResolver }) => FilesetResolver.forVisionTasks(WASM_PATH)).catch((e: unknown) => {
     filesetPromise = null;
     throw new Error(`No se pudo cargar el motor de visión: ${e instanceof Error ? e.message : String(e)}`);
   });
@@ -56,7 +56,9 @@ export function getPoseLandmarker(db: Db): Promise<PoseLandmarker> {
   const cached = cache.get('pose') as Promise<PoseLandmarker> | undefined;
   if (cached) return cached;
   const promise = (async () => {
-    const [fileset, source] = await Promise.all([getFileset(), requireSource(db, 'pose')]);
+    const [fileset, source, { PoseLandmarker }] = await Promise.all([
+      getFileset(), requireSource(db, 'pose'), import('@mediapipe/tasks-vision'),
+    ]);
     const create = (delegate: 'GPU' | 'CPU') => {
       const options: PoseLandmarkerOptions = {
         baseOptions: baseOptions(source, delegate),
@@ -70,7 +72,7 @@ export function getPoseLandmarker(db: Db): Promise<PoseLandmarker> {
     };
     return poseCpuOnly ? create('CPU') : withDelegateFallback(create);
   })();
-  promise.catch(() => cache.delete('pose'));
+  promise.catch(() => { if (cache.get('pose') === promise) cache.delete('pose'); });
   cache.set('pose', promise);
   return promise;
 }
@@ -87,7 +89,9 @@ export function getFoodClassifier(db: Db): Promise<ImageClassifier> {
   const cached = cache.get('food') as Promise<ImageClassifier> | undefined;
   if (cached) return cached;
   const promise = (async () => {
-    const [fileset, source] = await Promise.all([getFileset(), requireSource(db, 'food')]);
+    const [fileset, source, { ImageClassifier }] = await Promise.all([
+      getFileset(), requireSource(db, 'food'), import('@mediapipe/tasks-vision'),
+    ]);
     // Siempre en CPU: el clasificador de comida es un modelo cuantizado (uint8) y con el
     // delegado GPU MediaPipe entrega la salida en Float32, que su post-proceso rechaza
     // ("TensorsDequantizationCalculator: Unsupported input tensor type: Float32").
@@ -99,7 +103,7 @@ export function getFoodClassifier(db: Db): Promise<ImageClassifier> {
     };
     return ImageClassifier.createFromOptions(fileset, options);
   })();
-  promise.catch(() => cache.delete('food'));
+  promise.catch(() => { if (cache.get('food') === promise) cache.delete('food'); });
   cache.set('food', promise);
   return promise;
 }

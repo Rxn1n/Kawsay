@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Icon, type IconName } from '../../components/Icon';
-import { Card, EmptyState, Pill, confirmAction } from '../../components/ui';
+import { Card, Pill, confirmAction } from '../../components/ui';
 import { parseISODate } from '../../core/dateUtils';
 import type { ISODate } from '../../core/types';
 import { db } from '../../db/db';
@@ -123,19 +123,19 @@ export function DaySummaryCard({ consumedKcal, targetKcal, consumed, target }: {
 const QUICK: { path: string; label: string; icon: IconName; color: string }[] = [
   { path: '/food/photo', label: 'Foto', icon: 'camera', color: 'var(--color-accent)' },
   { path: '/food/barcode', label: 'Código', icon: 'barcode', color: 'var(--color-sky)' },
-  { path: '/food/search', label: 'Buscar', icon: 'search', color: 'var(--color-sun)' },
+  { path: '/journal', label: 'Diario', icon: 'journal', color: 'var(--color-sun)' },
   { path: '/food/quick', label: 'Rápido', icon: 'flash', color: 'var(--color-coral)' },
 ];
 
 export function QuickActions() {
   return (
-    <div className="grid grid-cols-4 gap-2">
+    <div role="group" aria-label="Comidas y diario" className="quick grid grid-cols-4 gap-2">
       {QUICK.map((q) => (
         <button
           key={q.path}
           type="button"
           onClick={() => navigate(q.path)}
-          className="tap flex flex-col items-center gap-1.5 rounded-2xl border border-line/70 bg-card py-3 transition-transform active:scale-95"
+          className="tap flex flex-col items-center gap-1.5 rounded-2xl py-2 transition-transform active:scale-95"
         >
           <span className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ backgroundColor: `color-mix(in srgb, ${q.color} 16%, transparent)`, color: q.color }}>
             <Icon name={q.icon} size={22} />
@@ -149,13 +149,13 @@ export function QuickActions() {
 
 // ───────────────────────────── Comidas ─────────────────────────────
 
-const MEAL_EMOJI: Record<MealType, string> = { breakfast: '☕', lunch: '🍛', snack: '🍎', dinner: '🌙' };
+const MEAL_ICONS: Record<MealType, IconName> = { breakfast: 'cup', lunch: 'meal', snack: 'fruit', dinner: 'moon' };
 /** Reparto orientativo de la meta diaria entre comidas. */
 const MEAL_SHARE: Record<MealType, number> = { breakfast: 0.25, lunch: 0.35, snack: 0.1, dinner: 0.3 };
 
-export function MealsCard({ meals, targetKcal }: { meals: Meal[]; targetKcal: number }) {
+export function MealsCard({ meals, targetKcal }: { meals: Meal[]; targetKcal: number | null }) {
   const remove = async (m: Meal) => {
-    if (!confirmAction(`¿Quitar "${m.foodName}" de hoy?`)) return;
+    if (!confirmAction(`¿Quitar "${m.foodName}" de hoy? Se devolverán las cantidades descontadas de la despensa.`)) return;
     try {
       await resilient(() => deleteMeal(db, m.id));
     } catch (e) {
@@ -168,18 +168,18 @@ export function MealsCard({ meals, targetKcal }: { meals: Meal[]; targetKcal: nu
       {MEAL_TYPES.map((type) => {
         const items = meals.filter((m) => m.mealType === type);
         const kcal = Math.round(items.reduce((s, m) => s + m.kcal, 0));
-        const suggested = Math.round((targetKcal * MEAL_SHARE[type]) / 10) * 10;
+        const suggested = Math.round(((targetKcal ?? 0) * MEAL_SHARE[type]) / 10) * 10;
         return (
           <Card
             key={type}
             title={MEAL_TYPE_LABELS[type]}
-            emoji={MEAL_EMOJI[type]}
-            subtitle={items.length ? `${kcal} kcal · sugerido ~${suggested}` : `Sugerido ~${suggested} kcal`}
+            icon={MEAL_ICONS[type]}
+            subtitle={targetKcal === null ? undefined : items.length ? `${kcal} kcal · sugerido ~${suggested}` : `Sugerido ~${suggested} kcal`}
             right={
               <button
                 type="button"
                 onClick={() => navigate(to('/food/search', { mealType: type }))}
-                className="tap flex h-9 w-9 items-center justify-center rounded-full bg-accent/15 text-accent active:scale-95"
+                className="tap flex h-11 w-11 items-center justify-center rounded-full bg-accent/15 text-accent active:scale-95"
                 aria-label={`Agregar a ${MEAL_TYPE_LABELS[type]}`}
               >
                 <Icon name="plus" size={20} />
@@ -193,13 +193,13 @@ export function MealsCard({ meals, targetKcal }: { meals: Meal[]; targetKcal: nu
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-ink">{m.foodName}</p>
                       <p className="truncate text-xs text-muted">
-                        {m.portionLabel ? `${m.portionLabel} · ` : ''}
+                        {m.portionLabel && m.portionLabel !== formatNumber(m.grams ?? 0) + ' g' ? `${m.portionLabel} · ` : ''}
                         {m.grams !== null ? `${formatNumber(m.grams)} g · ` : ''}P {formatNumber(m.proteinG)} · C {formatNumber(m.carbsG)} · G {formatNumber(m.fatG)}
                       </p>
                     </div>
                     {m.entryMethod === 'photo' ? <Pill text="📷" /> : null}
                     <span className="text-sm font-semibold tabular-nums text-ink">{Math.round(m.kcal)}</span>
-                    <button type="button" onClick={() => void remove(m)} className="tap -mr-1 p-1.5 text-muted" aria-label={`Eliminar ${m.foodName}`}>
+                    <button type="button" onClick={() => void remove(m)} className="tap -mr-2 grid size-11 shrink-0 place-items-center text-muted" aria-label={`Eliminar ${m.foodName}`}>
                       <Icon name="close" size={16} />
                     </button>
                   </li>
@@ -303,10 +303,10 @@ export function TipCard({ today }: { today: ISODate }) {
 
 export function NoMealsHint() {
   return (
-    <EmptyState
-      emoji="📸"
-      title="Saca una foto de tu plato"
-      text="Kawsay reconoce más de 2 000 comidas y estima sus calorías. También puedes escanear un código de barras o buscar."
-    />
+    <button type="button" className="tap flex w-full items-center gap-3 rounded-2xl bg-accent/10 p-4 text-left" onClick={() => navigate('/food/photo')}>
+      <Icon name="camera" className="text-accent" />
+      <span className="flex-1 text-sm text-muted"><strong className="block text-base text-ink">Saca una foto de tu plato</strong>Revisa los alimentos antes de guardarlos.</span>
+      <Icon name="forward" size={17} className="text-accent" />
+    </button>
   );
 }

@@ -9,6 +9,7 @@
  * `en`: etiquetas del clasificador de comida (inglés, normalizadas) que
  * corresponden a este plato. `es`: sinónimos para la búsqueda.
  */
+import { buildCombos } from './combos';
 import type { DishCategoryKey } from './dishCategories';
 
 export interface DishData {
@@ -25,8 +26,23 @@ export interface DishData {
   local?: true;
 }
 
-export const DISHES: readonly DishData[] = [
+const baseDishes: readonly DishData[] = [
   // ───────────── Ecuador y región andina ─────────────
+  { key: 'bolon_mixto', local: true, name: 'Bolón mixto con chicharrón y queso', cat: 'tuberculo', n: [275, 9, 28, 14, 2], portions: [['1 porción', 200]], es: 'verde' },
+  { key: 'mote_sucio', local: true, name: 'Mote sucio', cat: 'antojito', n: [172, 5, 23, 7, 3], portions: [['1 porción', 250]], es: 'chicharron maiz' },
+  { key: 'quimbolito', local: true, name: 'Quimbolito', cat: 'pastel', n: [260, 5, 40, 9, 1], portions: [['1 porción', 90]], es: 'dulce al vapor pasas' },
+  { key: 'muchin', local: true, name: 'Muchín de yuca', cat: 'fritura', n: [246, 4, 35, 10, 2], portions: [['1 porción', 100]], es: 'muchines queso' },
+  { key: 'cevichocho', local: true, name: 'Ceviche de chochos', cat: 'legumbres', n: [88, 6, 10, 2.6, 2], portions: [['1 porción', 300]], es: 'cevichochos chocho cebicho' },
+  { key: 'arroz_huevo', local: true, name: 'Arroz con huevo frito', cat: 'arroz', n: [157, 5.5, 22, 5.2, 0.5], portions: [['1 porción', 250]], en: 'rice with fried egg|fried egg and rice', es: 'arroz a la cubana huevo' },
+  { key: 'verde_asado', local: true, name: 'Verde asado', cat: 'tuberculo', n: [126, 1.3, 31, 0.4, 2.3], portions: [['1 porción', 180]], en: 'roasted plantain|baked plantain', es: 'platano' },
+  { key: 'huevo_frito', name: 'Huevo frito', cat: 'huevos', n: [196, 13.6, 0.8, 14.8, 0], portions: [['1 porción', 46]], en: 'fried egg|sunny side up' },
+  { key: 'camaron_cocido', name: 'Camarón cocido', cat: 'pescado', n: [99, 24, 0.2, 0.3, 0], portions: [['1 porción', 100]], en: 'white boiled shrimp|boiled shrimp|cooked shrimp|steamed shrimp', es: 'camarones cocidos' },
+  { key: 'sopa_huevo', name: 'Sopa de huevo', cat: 'sopa', n: [36, 2, 4, 1.3, 0.2], portions: [['1 porción', 300]], en: 'egg drop soup|tomato and egg soup' },
+  { key: 'ensalada_waldorf', name: 'Ensalada Waldorf', cat: 'ensalada', n: [135, 2, 13, 8.3, 2], portions: [['1 porción', 180]], en: 'waldorf salad', es: 'manzana nueces apio' },
+  { key: 'mango_arroz', name: 'Arroz dulce con mango', cat: 'postre_cremoso', n: [184, 2.5, 32, 5, 1], portions: [['1 porción', 180]], en: 'mango sticky rice' },
+  { key: 'limonada_hierbabuena', name: 'Limonada con hierbabuena sin alcohol', cat: 'bebida', n: [33, 0.1, 8, 0, 0.1], portions: [['1 vaso', 250]], en: 'mint lemonade|lemonade', es: 'mocktail cocteleria limon menta' },
+  { key: 'pina_coco', name: 'Piña y coco sin alcohol', cat: 'bebida', n: [83, 0.6, 11, 4, 0.4], portions: [['1 vaso', 250]], en: 'pineapple coconut smoothie', es: 'mocktail cocteleria pina colada virgen' },
+  { key: 'maracuya_mora', name: 'Maracuyá y mora con agua con gas', cat: 'bebida', n: [35, 0.4, 8, 0.1, 0.6], portions: [['1 vaso', 250]], es: 'mocktail cocteleria sin alcohol' },
   { key: 'encebollado', local: true, name: 'Encebollado', cat: 'sopa', n: [85, 7.5, 8, 2.5, 1], portions: [['1 plato', 450], ['1/2 plato', 250]], es: 'sopa pescado albacora yuca' },
   { key: 'seco_pollo', local: true, name: 'Seco de pollo con arroz y maduro', cat: 'guiso', n: [165, 9, 20, 5.5, 1], portions: [['1 plato', 450]], es: 'seco gallina' },
   { key: 'seco_carne', local: true, name: 'Seco de carne / chivo con arroz', cat: 'guiso', n: [175, 10, 20, 6, 1], portions: [['1 plato', 450]], es: 'seco chivo borrego' },
@@ -34,10 +50,10 @@ export const DISHES: readonly DishData[] = [
   { key: 'hornado', local: true, name: 'Hornado con llapingachos', cat: 'cerdo', n: [230, 12, 18, 12, 1.5], portions: [['1 plato', 400]], es: 'cerdo horneado chancho' },
   { key: 'fritada', local: true, name: 'Fritada con mote y maduro', cat: 'cerdo', n: [260, 13, 20, 14, 2], portions: [['1 plato', 400]], es: 'cerdo frito chancho' },
   { key: 'llapingachos', local: true, name: 'Llapingachos', cat: 'tuberculo', n: [190, 5, 24, 8, 2], portions: [['2 unidades', 200], ['1 unidad', 100]], es: 'tortilla papa queso' },
-  { key: 'bolon', local: true, name: 'Bolón de verde con queso', cat: 'tuberculo', n: [250, 6, 32, 11, 2], portions: [['1 bolón', 200]], es: 'bolon verde chicharron' },
+  { key: 'bolon', local: true, name: 'Bolón de verde con queso', cat: 'tuberculo', n: [250, 6, 32, 11, 2], portions: [['1 bolón', 200]], es: 'bolon verde queso' },
   { key: 'tigrillo', local: true, name: 'Tigrillo', cat: 'tuberculo', n: [220, 7, 24, 11, 1.8], portions: [['1 plato', 300]], es: 'verde huevo queso' },
   { key: 'menestra_carne', local: true, name: 'Arroz con menestra y carne asada', cat: 'legumbres', n: [170, 10, 22, 4.5, 3], portions: [['1 plato', 450]], es: 'menestra lenteja frejol carne asada' },
-  { key: 'arroz_menestra', local: true, name: 'Arroz con menestra', cat: 'legumbres', n: [150, 5.5, 26, 2.5, 3.5], portions: [['1 plato', 400], ['1/2 plato', 200]], es: 'menestra lenteja frejol' },
+  { key: 'arroz_menestra', en: 'red beans and rice|rice and beans|beans and rice', local: true, name: 'Arroz con menestra', cat: 'legumbres', n: [150, 5.5, 26, 2.5, 3.5], portions: [['1 plato', 400], ['1/2 plato', 200]], es: 'menestra lenteja frejol' },
   { key: 'churrasco_ec', local: true, name: 'Churrasco ecuatoriano', cat: 'carne', n: [180, 10, 16, 8.5, 1], portions: [['1 plato', 500]], es: 'carne huevo papas arroz' },
   { key: 'locro_papa', local: true, name: 'Locro de papa', cat: 'sopa', n: [90, 3, 11, 4, 1], portions: [['1 plato', 350]], es: 'sopa papa queso aguacate' },
   { key: 'caldo_bolas', local: true, name: 'Caldo de bolas de verde', cat: 'sopa', n: [95, 5, 11, 3.5, 1], portions: [['1 plato', 450]], es: 'sopa verde' },
@@ -68,7 +84,7 @@ export const DISHES: readonly DishData[] = [
   { key: 'cazuela', local: true, name: 'Cazuela de mariscos', cat: 'pescado', n: [150, 9, 14, 6.5, 1.5], portions: [['1 plato', 350]], es: 'cazuela verde pescado' },
   { key: 'salchipapa', local: true, name: 'Salchipapas', cat: 'fritura', n: [290, 7, 28, 17, 2.5], portions: [['1 porción', 300], ['1/2 porción', 150]], es: 'salchicha papas fritas' },
   { key: 'lomo_saltado', local: true, name: 'Lomo saltado', cat: 'carne', n: [160, 11, 12, 8, 1], portions: [['1 plato', 400]], es: 'carne papas fritas cebolla' },
-  { key: 'arroz_marinero', local: true, name: 'Arroz marinero / paella', cat: 'arroz', n: [160, 9, 22, 4, 0.8], portions: [['1 plato', 400]], en: 'paella|portuguese seafood rice|arros negre|arroz a la cubana', es: 'arroz mariscos paella' },
+  { key: 'arroz_marinero', local: true, name: 'Arroz marinero / paella', cat: 'arroz', n: [160, 9, 22, 4, 0.8], portions: [['1 plato', 400]], en: 'paella|portuguese seafood rice|arros negre', es: 'arroz mariscos paella' },
   { key: 'chugchucaras', local: true, name: 'Chugchucaras', cat: 'cerdo', n: [280, 12, 22, 16, 2], portions: [['1 plato', 450]], es: 'cerdo frito mote empanada' },
   { key: 'pescado_frito_patacon', local: true, name: 'Pescado frito con patacones', cat: 'pescado', n: [210, 12, 18, 10, 1.5], portions: [['1 plato', 400]], es: 'pescado frito arroz patacon' },
 
@@ -107,7 +123,7 @@ export const DISHES: readonly DishData[] = [
   { key: 'pato', name: 'Pato asado', cat: 'pollo', n: [335, 19, 0, 28, 0], portions: [['1 porción', 200]], en: 'peking duck|duck rice|zhangcha duck', es: 'pato' },
   { key: 'pescado_frito', name: 'Pescado frito', cat: 'pescado', n: [220, 18, 8, 13, 0.4], portions: [['1 filete', 180]], en: 'fried fish|ikan goreng|fish and chips|fish slice|masgouf', es: 'pescado apanado' },
   { key: 'pescado_plancha', name: 'Pescado a la plancha', cat: 'pescado', n: [140, 24, 0, 4.5, 0], portions: [['1 filete', 180]], en: 'grilled fish|huachinango a la veracruzana|amok trey', es: 'corvina tilapia dorado plancha' },
-  { key: 'camarones', name: 'Camarones al ajillo', cat: 'pescado', n: [180, 20, 3, 10, 0.3], portions: [['1 porción', 200]], en: 'garlic butter shrimp|scampi|shrimp creole|shrimp dejonghe|white boiled shrimp|shrimp and grits', es: 'camaron gambas' },
+  { key: 'camarones', name: 'Camarones al ajillo', cat: 'pescado', n: [180, 20, 3, 10, 0.3], portions: [['1 porción', 200]], en: 'garlic butter shrimp|scampi|shrimp creole|shrimp dejonghe|shrimp and grits', es: 'camaron gambas' },
   { key: 'camarones_apanados', name: 'Camarones apanados', cat: 'pescado', n: [240, 15, 16, 13, 0.6], portions: [['1 porción', 180]], en: 'fried shrimp|tempura|prawn ball', es: 'camaron frito' },
   { key: 'mariscos_vapor', name: 'Mariscos al vapor (conchas, mejillones)', cat: 'pescado', n: [90, 14, 4, 2, 0], portions: [['1 porción', 250]], en: 'steamed clams|moules frites|clams casino|oysters rockefeller|oysters bienville', es: 'almejas mejillones conchas' },
   { key: 'cangrejo', name: 'Cangrejo / jaiba', cat: 'pescado', n: [100, 18, 1, 2, 0], portions: [['1 porción', 200]], en: 'chilli crab|black pepper crab|crab louie|deviled crab', es: 'cangrejo jaiba' },
@@ -152,7 +168,7 @@ export const DISHES: readonly DishData[] = [
   // ───────────── Arroces, pastas y masas ─────────────
   { key: 'biryani', name: 'Biryani / arroz especiado', cat: 'arroz', n: [175, 8, 23, 5.5, 1], portions: [['1 plato', 400]], en: 'hyderabadi biryani|pilaf|mandi|majboos|maqluba|kabuli palaw|kateh|plov', es: 'arroz pilaf' },
   { key: 'risotto', name: 'Risotto', cat: 'arroz', n: [165, 4.5, 22, 6.5, 0.7], portions: [['1 plato', 300]], en: 'risotto|riso patate e cozze', es: 'risoto' },
-  { key: 'arroz_rojo', name: 'Arroz rojo / jollof', cat: 'arroz', n: [160, 3.5, 27, 4.5, 1.2], portions: [['1 plato', 350]], en: 'jollof rice|spanish rice|charleston red rice|dirty rice|red beans and rice|hoppin john|rice and gravy|waakye', es: 'arroz amarillo arroz rojo' },
+  { key: 'arroz_rojo', name: 'Arroz rojo / jollof', cat: 'arroz', n: [160, 3.5, 27, 4.5, 1.2], portions: [['1 plato', 350]], en: 'jollof rice|spanish rice|charleston red rice|dirty rice|hoppin john|rice and gravy|waakye', es: 'arroz amarillo arroz rojo' },
   { key: 'arroz_coco', name: 'Arroz con coco', cat: 'arroz', n: [190, 3, 28, 7.5, 1], portions: [['1 porción', 250]], en: 'coconut rice|nasi lemak|nasi uduk', es: 'arroz coco' },
   { key: 'bibimbap', name: 'Bibimbap / bowl de arroz', cat: 'arroz', n: [130, 6, 20, 3, 1.5], portions: [['1 bowl', 450]], en: 'bibimbap|nasi campur|nasi tumpang|nasi liwet|nasi bogana|nasi dagang|com tam|ogok bap|dal bhat', es: 'bowl arroz' },
   { key: 'donburi', name: 'Donburi (arroz con cobertura)', cat: 'arroz', n: [165, 8, 22, 5, 0.6], portions: [['1 bowl', 450]], en: 'katsudon|oyakodon|gyudon|tekkadon|loco moco|omurice|takikomi gohan|kamameshi|tamago kake gohan|chazuke|kimchi fried rice', es: 'donburi arroz' },
@@ -181,7 +197,7 @@ export const DISHES: readonly DishData[] = [
   { key: 'takoyaki', name: 'Takoyaki', cat: 'bocadito', n: [180, 6, 20, 8, 1], portions: [['6 unidades', 150]], en: 'takoyaki|gyeran ppang' },
 
   // ───────────── Huevos y desayunos ─────────────
-  { key: 'omelette', name: 'Omelette / huevos revueltos', cat: 'huevos', n: [155, 10.5, 1.5, 12, 0.2], portions: [['2 huevos', 120], ['3 huevos', 180]], en: 'omelette|menemen|shakshouka|cilbir|huevos rancheros|huevos divorciados|huevos motulenos|eggs benedict|eggs sardou|eggs neptune|hangtown fry|khai yat sai|oyster omelette|stir fried tomato and scrambled eggs|chinese steamed eggs|gyeran jjim|chawanmushi|creamed eggs on toast|deviled egg|tea egg|soy egg|century egg|yam khai dao', es: 'huevo revuelto tortilla huevo frito' },
+  { key: 'omelette', name: 'Omelette / huevos revueltos', cat: 'huevos', n: [155, 10.5, 1.5, 12, 0.2], portions: [['2 huevos', 120], ['3 huevos', 180]], en: 'omelette|menemen|shakshouka|cilbir|huevos rancheros|huevos divorciados|huevos motulenos|eggs benedict|eggs sardou|eggs neptune|hangtown fry|khai yat sai|oyster omelette|stir fried tomato and scrambled eggs|chinese steamed eggs|gyeran jjim|chawanmushi|creamed eggs on toast|yam khai dao', es: 'huevo revuelto tortilla huevo frito' },
   { key: 'tortilla_espanola', name: 'Tortilla española (de papa)', cat: 'huevos', n: [170, 6, 12, 11, 1], portions: [['1 porción', 150]], en: 'spanish omelette|tortilla espanola|pyttipanna|rosti|truffade', es: 'tortilla papa' },
   { key: 'panqueques', name: 'Panqueques / hot cakes', cat: 'desayuno', n: [230, 6, 30, 9.5, 1], portions: [['3 unidades', 150], ['2 unidades', 100]], en: 'pancake|pannenkoek|poffertjes|syrniki|racuchy|kaiserschmarrn|dutch baby|blini|hotteok|fläskpannkaka|ploye|johnnycake|bibingka|appam|lahoh|baghrir', es: 'pancakes hotcakes' },
   { key: 'waffles', name: 'Waffles', cat: 'desayuno', n: [290, 7.5, 33, 14, 1.5], portions: [['2 unidades', 150]], en: 'waffle|chicken and waffles|stroopwafel', es: 'wafle' },
@@ -190,14 +206,14 @@ export const DISHES: readonly DishData[] = [
   { key: 'avena_cocida', name: 'Avena cocida con leche', cat: 'desayuno', n: [95, 4, 14, 2.7, 1.6], portions: [['1 taza', 240]], en: 'oatmeal|porridge|hasty pudding|vispipuuro|gachas|champorado|canjica', es: 'avena colada' },
   { key: 'granola_yogur', name: 'Yogur con granola y fruta', cat: 'desayuno', n: [150, 6, 22, 4.5, 2], portions: [['1 bowl', 250]], en: 'muesli|parfait|granola|acai bowl', es: 'granola yogurt' },
   { key: 'bagel', name: 'Bagel', cat: 'pan', n: [257, 10, 50, 1.6, 2.1], portions: [['1 unidad', 105]], en: 'bagel|simit|obi non|kalach' },
-  { key: 'pan_blanco', name: 'Pan blanco', cat: 'pan', n: [265, 9, 49, 3.2, 2.7], portions: [['1 unidad', 60], ['2 rebanadas', 60]], en: 'bolillo|ciabatta|cottage loaf|rye bread|challah|anadama bread|fougasse|pane carasau|pane di altamura|broa|pistolette|veda bread|potbrood|barm cake|blaa|farl|manchet|pogaca|khubz|rusk|zopf|schiacciata|piadina|cornbread|hot water corn bread|bannock', es: 'pan sanduche baguette' },
+  { key: 'pan_blanco', name: 'Pan blanco', cat: 'pan', n: [265, 9, 49, 3.2, 2.7], portions: [['1 unidad', 60], ['2 rebanadas', 60]], en: 'bolillo|ciabatta|cottage loaf|rye bread|challah|anadama bread|fougasse|pane carasau|pane di altamura|broa|pistolette|veda bread|potbrood|barm cake|blaa|farl|manchet|pogaca|khubz|rusk|zopf|schiacciata|piadina|bannock', es: 'pan sanduche baguette' },
   { key: 'pan_dulce', name: 'Pan dulce / croissant / rol de canela', cat: 'pan', n: [400, 6, 50, 19, 1.5], portions: [['1 unidad', 80]], en: 'cinnamon roll|pain au chocolat|kouign amann|pan dulce|chelsea bun|bath bun|london bun|saffron bun|iced bun|melonpan|anpan|concha|bear claw|buchteln|brioche|croissant|danish pastry|kifli|cozonac|kulich|tsoureki|panettone|pan de muerto|rosca de reyes|babka|gibassier', es: 'croissant cachito enrollado' },
   { key: 'tortilla_maiz', name: 'Tortilla de maíz / arepa', cat: 'pan', n: [218, 5.7, 45, 2.9, 6.3], portions: [['2 unidades', 60]], en: 'arepa|pupusa|tortilla', es: 'arepa tortilla' },
   { key: 'pan_arabe', name: 'Pan árabe / naan / roti', cat: 'pan', n: [275, 9, 50, 5, 2], portions: [['1 unidad', 90]], en: 'naan|roti|chapati|paratha|aloo paratha|mughlai paratha|puri|luchi|bhatura|pita|lavash|injera|bing|cong you bing|laobing|shaobing|khachapuri|lobiani|manakish|thalipeeth|bhakri|jolada rotti|kisra|dosa|appam', es: 'pan arabe pita' },
 
   // ───────────── Ensaladas y verduras ─────────────
   { key: 'ensalada_verde', name: 'Ensalada verde con aderezo', cat: 'ensalada', n: [70, 1.5, 6, 4.5, 2], portions: [['1 plato', 200]], en: 'garden salad|kachumbari|michigan salad|eggplant salad|sabich salad|lalab|kosambari|namul|chwinamul|urap|asinan', es: 'ensalada lechuga' },
-  { key: 'ensalada_cesar', name: 'Ensalada César / con pollo', cat: 'ensalada', n: [160, 9, 7, 11, 1.5], portions: [['1 plato', 250]], en: 'caesar salad|cobb salad|chef salad|salade nicoise|seven layer salad|celery victor|shrimp louie', es: 'ensalada cesar pollo' },
+  { key: 'ensalada_cesar', name: 'Ensalada César / con pollo', cat: 'ensalada', n: [160, 9, 7, 11, 1.5], portions: [['1 plato', 250]], en: 'caesar salad|cobb salad|chef salad|salade nicoise|seven layer salad|celery victor', es: 'ensalada cesar pollo' },
   { key: 'ensalada_griega', name: 'Ensalada griega / caprese', cat: 'ensalada', n: [130, 4.5, 5, 10.5, 1.5], portions: [['1 plato', 220]], en: 'greek salad|caprese salad|fattoush|tabbouleh|dakos|shopska salad|horiatiki', es: 'ensalada tomate queso' },
   { key: 'ensalada_rusa', name: 'Ensalada rusa (papa y mayonesa)', cat: 'ensalada', n: [150, 2.5, 12, 10.5, 1.8], portions: [['1 taza', 150]], en: 'potato salad|salata de boeuf|vinegret|olivier salad', es: 'ensalada papa' },
   { key: 'ensalada_col', name: 'Ensalada de col (coleslaw)', cat: 'ensalada', n: [150, 1.2, 12, 11, 1.8], portions: [['1 taza', 150]], en: 'coleslaw|curtido|corn relish', es: 'ensalada col' },
@@ -243,3 +259,5 @@ export const DISHES: readonly DishData[] = [
   { key: 'cafe_leche', name: 'Café con leche', cat: 'bebida', n: [45, 2.2, 5, 1.8, 0], portions: [['1 taza', 250]], es: 'cafe capuchino latte' },
   { key: 'chocolate_caliente', name: 'Chocolate caliente', cat: 'bebida', n: [85, 3.5, 11, 3, 0.8], portions: [['1 taza', 250]], es: 'chocolate cacao' },
 ];
+
+export const DISHES: readonly DishData[] = [...baseDishes, ...buildCombos(baseDishes)];

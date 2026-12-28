@@ -57,6 +57,7 @@ export interface ProfilePatch {
   carbsG?: number | null;
   fatG?: number | null;
   lastAdjustmentOn?: ISODate | null;
+  focus?: ProfileRow['focus'];
   autoAdjust?: boolean;
   onboardingDone?: boolean;
 }
@@ -72,6 +73,7 @@ const PATCH_COLUMNS: { [K in keyof Required<ProfilePatch>]: keyof ProfileRow } =
   carbsG: 'carbs_g',
   fatG: 'fat_g',
   lastAdjustmentOn: 'last_adjustment_on',
+  focus: 'focus',
   autoAdjust: 'auto_adjust',
   onboardingDone: 'onboarding_done',
 };

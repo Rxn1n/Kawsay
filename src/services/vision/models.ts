@@ -31,9 +31,17 @@ const base = import.meta.env.BASE_URL;
 let manifestPromise: Promise<ModelManifest | null> | null = null;
 
 export function loadModelManifest(): Promise<ModelManifest | null> {
-  manifestPromise ??= fetch(`${base}models/manifest.json`, { cache: 'no-cache' })
-    .then((r) => (r.ok ? (r.json() as Promise<ModelManifest>) : null))
-    .catch(() => null);
+  if (manifestPromise) return manifestPromise;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  manifestPromise = fetch(`${base}models/manifest.json`, { cache: 'no-cache', signal: controller.signal })
+    .then(r => r.ok ? r.json() as Promise<ModelManifest> : null)
+    .catch(() => null)
+    .then(result => {
+      clearTimeout(timer);
+      if (!result) manifestPromise = null;
+      return result;
+    });
   return manifestPromise;
 }
 

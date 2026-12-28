@@ -9,7 +9,7 @@ import type { Db } from '../db/db';
 export async function exportBackup(db: Db): Promise<{ rows: number; method: 'share' | 'download' }> {
   const backup = await createBackup(db);
   const name = `kawsay-${todayLocalISODate()}.kawsay-backup.json`;
-  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
   const file = new File([blob], name, { type: 'application/json' });
 
   if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {

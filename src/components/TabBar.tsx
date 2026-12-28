@@ -25,7 +25,7 @@ function TabButton({ tab, active }: { tab: (typeof TABS)[number]; active: boolea
 export function TabBar({ current }: { current: string }) {
   const [home, body, settings] = TABS as [(typeof TABS)[number], (typeof TABS)[number], (typeof TABS)[number]];
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-card/85 backdrop-blur-xl" aria-label="Secciones">
+    <nav className="kw-tabs pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-card/85 backdrop-blur-xl" aria-label="Secciones">
       <div className="mx-auto flex max-w-xl items-end">
         <TabButton tab={home} active={current === home.path} />
         <button
@@ -41,7 +41,7 @@ export function TabBar({ current }: { current: string }) {
             type="button"
             onClick={() => navigate('/food/photo')}
             aria-label="Escanear comida con la cámara"
-            className="tap -mt-6 flex h-16 w-16 items-center justify-center rounded-full bg-accent text-accent-ink shadow-xl shadow-accent/30 ring-4 ring-bg transition-transform active:scale-95"
+            className="tap -mt-3 flex h-14 w-14 items-center justify-center rounded-[20px] bg-accent text-accent-ink shadow-xl shadow-accent/15 transition-transform active:scale-95"
           >
             <Icon name="camera" size={28} />
           </button>

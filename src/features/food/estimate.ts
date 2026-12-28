@@ -136,13 +136,29 @@ export function categoryForLabel(label: string): DishCategoryKey {
 
 /** Etiquetas del modelo que corresponden a un alimento básico del catálogo semilla. */
 const SEED_LABELS: Record<string, string> = {
-  'white rice': 'arroz_blanco_cocido',
+  'pechuga de pollo': 'pollo_pechuga_cocida', 'atun en agua': 'atun_agua',
+  'lentejas cocidas': 'lentejas_cocidas', 'frejol negro': 'frijoles_negros_cocidos',
+  'palta': 'aguacate', 'papa cocida': 'papa_cocida', 'pan integral': 'pan_integral',
+  'white rice': 'arroz_blanco_cocido', 'steamed rice': 'arroz_blanco_cocido',
+  'arroz blanco': 'arroz_blanco_cocido', 'chicken breast': 'pollo_pechuga_cocida',
+  'hard boiled egg': 'huevo_entero', 'boiled egg': 'huevo_entero', 'egg': 'huevo_entero',
+  'egg white': 'clara_huevo', 'huevo duro': 'huevo_entero', 'huevo': 'huevo_entero',
+  'banana': 'platano_banana', 'guineo': 'platano_banana', 'apple': 'manzana',
+  'granny smith': 'manzana', 'manzana': 'manzana', 'avocado': 'aguacate', 'aguacate': 'aguacate',
+  'salmon': 'salmon_cocido', 'broccoli': 'brocoli_cocido', 'lentils': 'lentejas_cocidas',
+  'black beans': 'frijoles_negros_cocidos', 'whole milk': 'leche_entera',
+  'whole wheat bread': 'pan_integral', 'boiled potato': 'papa_cocida', 'sweet potato': 'camote_cocido',
 };
 
 function seedEstimate(seedKey: string, modelLabel: string): FoodEstimate | null {
   const f = seedData.foods.find((x) => x.seed_key === seedKey);
   if (!f) return null;
-  const category = DISH_CATEGORIES[f.category === 'cereales' ? 'arroz' : f.category === 'tuberculos' ? 'tuberculo' : 'plato'];
+  const groups: Record<string, DishCategoryKey> = {
+    cereales: 'arroz', tuberculos: 'tuberculo', frutas: 'fruta', verduras: 'verdura',
+    legumbres: 'legumbres', lacteos: 'bebida', grasas: 'verdura',
+    proteinas: seedKey.includes('huevo') ? 'huevos' : seedKey.includes('pollo') ? 'pollo' : 'pescado',
+  };
+  const category = DISH_CATEGORIES[seedKey === 'pan_integral' ? 'pan' : groups[f.category] ?? 'plato'];
   return {
     seedKey: f.seed_key,
     name: f.name,
@@ -161,10 +177,22 @@ function seedEstimate(seedKey: string, modelLabel: string): FoodEstimate | null 
 
 /** Estimación para cualquier etiqueta del clasificador. */
 export function estimateForLabel(label: string): FoodEstimate {
-  const seedKey = SEED_LABELS[normalizeLabel(label)];
+  // Algunos modelos entregan sinónimos separados por comas o nombres con guiones bajos.
+  const normalized = normalizeLabel(label);
+  // Si la receta exacta no existe, conservar el nombre en lugar de inventar componentes.
+  const broad: Record<string, DishCategoryKey> = {
+    'arroz a la cubana': 'arroz', 'shrimp louie': 'ensalada', 'deviled egg': 'huevos',
+    'tea egg': 'huevos', 'soy egg': 'huevos', 'century egg': 'huevos',
+    'cornbread': 'pan', 'hot water corn bread': 'pan', 'caldo de queso': 'sopa',
+  };
+  if (Object.hasOwn(broad, normalized)) return categoryEstimate(broad[normalized]!, label);
+  const exact = dishByAlias().get(normalized);
+  if (exact && !SEED_LABELS[normalized]) return dishEstimate(exact, label);
+  const primary = normalizeLabel(label.split(',')[0] ?? label);
+  const seedKey = SEED_LABELS[normalized] ?? SEED_LABELS[primary];
   const seeded = seedKey ? seedEstimate(seedKey, label) : null;
   if (seeded) return seeded;
-  const dish = dishByAlias().get(normalizeLabel(label));
+  const dish = dishByAlias().get(primary);
   if (dish) return dishEstimate(dish, label);
   return categoryEstimate(categoryForLabel(label), label);
 }
@@ -194,15 +222,21 @@ export interface RankedEstimate {
 /** Agrupa predicciones que llevan al mismo plato y suma su confianza. */
 export function rankEstimates(predictions: readonly { label: string; score: number }[], limit = 5): RankedEstimate[] {
   const byKey = new Map<string, RankedEstimate>();
+  const unique = new Map<string, { label: string; score: number }>();
   for (const p of predictions) {
-    if (!isReadableLabel(p.label)) continue;
+    const label = normalizeLabel(p.label);
+    if (!isReadableLabel(p.label) || !label || !Number.isFinite(p.score) || p.score <= 0) continue;
+    if (p.score > (unique.get(label)?.score ?? 0)) unique.set(label, p);
+  }
+  for (const p of [...unique.values()].sort((a, b) => b.score - a.score)) {
     const estimate = estimateForLabel(p.label);
     const existing = byKey.get(estimate.seedKey);
     if (existing) {
-      existing.score += p.score;
+      // Muchas etiquetas débiles pueden compartir una misma aproximación nutricional.
+      if (existing.labels.length < 3) existing.score = Math.min(1, existing.score + p.score);
       existing.labels.push(p.label);
     } else {
-      byKey.set(estimate.seedKey, { estimate, score: p.score, labels: [p.label] });
+      byKey.set(estimate.seedKey, { estimate, score: Math.min(p.score, 1), labels: [p.label] });
     }
   }
   return [...byKey.values()].sort((a, b) => b.score - a.score).slice(0, limit);
@@ -225,13 +259,45 @@ const RELATED: DishCategoryKey[][] = [
  * encebollado, pero sí reconoce que es una sopa.
  */
 export function localSuggestions(ranked: readonly RankedEstimate[], limit = 4): FoodEstimate[] {
+  const primary = ranked[0];
+  if (!primary || (primary.score >= .35 && ['dish:sushi', 'dish:onigiri', 'dish:poke'].includes(primary.estimate.seedKey))) return [];
+  // El clasificador internacional no tiene una clase para varios platos de Ecuador.
+  // Mostrarlos como alternativas, sin cambiar la confianza ni la predicción original.
+  const hints = new Set<string>();
   const cats = new Set<DishCategoryKey>();
+  const priority = new Set<string>();
+  const closest: Record<string, string[]> = {
+    'est:arroz_a_la_cubana': ['arroz_huevo'],
+    'est:caldo_de_queso': ['locro_papa'],
+    'est:shrimp_louie': ['ensalada_camaron'],
+    'dish:empanada_horno': ['empanada_verde', 'empanada_viento'],
+    'dish:patacones': ['bolon', 'tigrillo', 'verde_asado'],
+    'dish:carne_asada': ['churrasco_ec'],
+    'dish:caldo_gallina': ['sancocho', 'caldo_bolas'],
+    'dish:pescado_frito': ['pescado_frito_patacon'],
+    'dish:camaron_cocido': ['ceviche_camaron', 'encocado'],
+    'dish:crema_verduras': ['locro_papa'],
+    'dish:arroz_menestra': ['menestra_frejol', 'menestra_carne'],
+  };
+  const related = new Set(closest[primary.estimate.seedKey] ?? []);
+  for (const key of related) priority.add(key);
   for (const r of ranked.slice(0, 3)) {
+    if (r !== primary && r.score < Math.max(0.04, primary.score * 0.15)) continue;
     const key = r.estimate.category.key;
-    for (const group of RELATED) if (group.includes(key)) group.forEach((c) => cats.add(c));
+    for (const group of RELATED) if (group.includes(key)) group.forEach(c => cats.add(c));
+    if (key === 'arroz') ['arroz_pollo', 'chaulafan', 'arroz_marinero', 'arroz_menestra'].forEach(k => priority.add(k));
+    if (key === 'sopa' || r.estimate.seedKey === 'dish:ceviche_camaron') priority.add('encebollado');
+    if (key === 'legumbres') priority.add('arroz_menestra');
+    for (const w of normalizeLabel(r.estimate.name).split(' ')) if (w.length >= 4) hints.add(w);
   }
-  const shown = new Set(ranked.map((r) => r.estimate.seedKey));
-  return DISHES.filter((d) => d.local && cats.has(d.cat) && !shown.has(`dish:${d.key}`))
+  const primaryKeys = new Set(ranked.map(r => r.estimate.seedKey));
+  const score = (d: DishData) => {
+    const words = normalizeLabel(d.name + ' ' + (d.es ?? '')).split(' ');
+    return Number(related.has(d.key)) * 30 + Number(priority.has(d.key)) * 10 + words.filter(w => hints.has(w)).length * 2
+      + Number(d.cat === primary.estimate.category.key);
+  };
+  return DISHES.filter(d => d.local && (priority.has(d.key) || cats.has(d.cat)) && !primaryKeys.has('dish:' + d.key))
+    .sort((a, b) => score(b) - score(a))
     .slice(0, limit)
-    .map((d) => dishEstimate(d));
+    .map(d => dishEstimate(d));
 }

@@ -42,10 +42,11 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-let reopening: Promise<void> | null = null;
+const openings = new WeakMap<Db, Promise<void>>();
 
 /** Cierra y vuelve a abrir la conexión (una sola reapertura a la vez). */
 export function reconnect(database: Db = appDb): Promise<void> {
+  let reopening = openings.get(database);
   if (!reopening) {
     reopening = (async () => {
       try {
@@ -55,8 +56,9 @@ export function reconnect(database: Db = appDb): Promise<void> {
       }
       await withTimeout(database.open().then(() => undefined), 8000);
     })().finally(() => {
-      reopening = null;
+      openings.delete(database);
     });
+    openings.set(database, reopening);
   }
   return reopening;
 }
@@ -70,13 +72,13 @@ export async function resilient<T>(fn: () => Promise<T>, options: { database?: D
   try {
     return await withTimeout(fn(), timeoutMs);
   } catch (e) {
-    if (!isConnectionLost(e)) throw e;
+    if (isQuotaError(e) || !isConnectionLost(e)) throw e;
     await reconnect(database);
     try {
       return await withTimeout(fn(), timeoutMs);
     } catch (e2) {
-      if (isConnectionLost(e2)) {
-        throw new Error('Safari perdió el acceso a la base de datos local. Cierra Kawsay por completo (desliza hacia arriba en el selector de apps) y vuelve a abrirla; tus datos siguen guardados.');
+      if (!isQuotaError(e2) && isConnectionLost(e2)) {
+        throw new Error('Se perdió el acceso al almacenamiento local. Cierra Kawsay, vuelve a abrirla y revisa el último registro antes de repetirlo.');
       }
       throw e2;
     }
@@ -94,22 +96,32 @@ export async function ensureConnection(database: Db = appDb): Promise<void> {
 
 /** Revisa la conexión cada vez que la app vuelve a primer plano. */
 export function watchConnection(database: Db = appDb): () => void {
+  let checking = false;
   const check = () => {
-    if (document.visibilityState === 'visible') void ensureConnection(database);
+    if (checking || document.visibilityState !== 'visible') return;
+    checking = true;
+    void ensureConnection(database).finally(() => { checking = false; });
   };
-  const onPageShow = () => void ensureConnection(database);
   document.addEventListener('visibilitychange', check);
-  window.addEventListener('pageshow', onPageShow);
+  window.addEventListener('pageshow', check);
   window.addEventListener('focus', check);
   return () => {
     document.removeEventListener('visibilitychange', check);
-    window.removeEventListener('pageshow', onPageShow);
+    window.removeEventListener('pageshow', check);
     window.removeEventListener('focus', check);
   };
 }
 
 /** Mensaje legible para mostrar al usuario (incluye el tipo de error para diagnóstico). */
+export function isQuotaError(e: unknown, depth = 0): boolean {
+  if (!e || typeof e !== 'object' || depth > 4) return false;
+  const err = e as { name?: string; inner?: unknown; cause?: unknown; failures?: unknown[] };
+  return err.name === 'QuotaExceededError' || isQuotaError(err.inner, depth + 1) || isQuotaError(err.cause, depth + 1) ||
+    (Array.isArray(err.failures) && err.failures.some(item => isQuotaError(item, depth + 1)));
+}
+
 export function describeError(e: unknown, fallback = 'No se pudo guardar.'): string {
+  if (isQuotaError(e)) return 'No queda espacio suficiente. Exporta un respaldo si puedes y libera espacio en el dispositivo sin borrar los datos del sitio.';
   if (e instanceof Error) {
     const generic = e.name && !['Error', 'ValidationError', 'RangeError'].includes(e.name);
     return generic ? `${e.message} (${e.name})` : e.message || fallback;

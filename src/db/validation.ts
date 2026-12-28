@@ -1,3 +1,6 @@
+import { readScan } from '../core/scan';
+import { isValidISODate } from '../core/dateUtils';
+
 /**
  * Equivalente a las restricciones CHECK del esquema SQLite original.
  * Se aplican al escribir desde los repositorios y al restaurar respaldos.
@@ -14,7 +17,7 @@ type Row = Record<string, unknown>;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const inRange = (v: unknown, min: number, max: number) => isNum(v) && v >= min && v <= max;
-const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v: unknown) => typeof v === 'string' && isValidISODate(v);
 const oneOf = (v: unknown, values: readonly string[]) => typeof v === 'string' && values.includes(v);
 const isBool01 = (v: unknown) => v === 0 || v === 1;
 const optNum = (v: unknown, min: number, max: number) => v === null || v === undefined || inRange(v, min, max);
@@ -24,6 +27,7 @@ function check(ok: boolean, message: string): void {
 }
 
 export function validateProfileRow(r: Row): void {
+  check(r.focus == null || oneOf(r.focus, ['strength', 'agility', 'energy']), 'Meta de entrenamiento inválida.');
   check(r.id === 1, 'El perfil debe tener id = 1.');
   check(oneOf(r.sex, ['male', 'female']), 'Sexo inválido.');
   check(isDate(r.birth_date), 'Fecha de nacimiento inválida.');
@@ -52,6 +56,11 @@ export function validateFoodRow(r: Row): void {
   check(typeof r.portions_json === 'string', 'Porciones inválidas.');
 }
 
+export function validateWaterRow(r: Row): void {
+  check(isDate(r.logged_on), 'Fecha inválida.');
+  check(isNum(r.ml) && Number.isInteger(r.ml) && inRange(r.ml, 1, 5000), 'Introduce entre 1 y 5000 ml por registro.');
+}
+
 export function validateMealRow(r: Row): void {
   check(isDate(r.eaten_on), 'Fecha de comida inválida.');
   check(oneOf(r.meal_type, ['breakfast', 'lunch', 'dinner', 'snack']), 'Tipo de comida inválido.');
@@ -65,6 +74,7 @@ export function validateMealRow(r: Row): void {
 }
 
 export function validateBodyAssessmentRow(r: Row): void {
+  check(r.scan_json == null || (r.method === 'photo' && readScan(r.scan_json) != null), 'Datos del escáner inválidos.');
   check(isDate(r.assessed_on), 'Fecha de evaluación inválida.');
   check(oneOf(r.method, ['photo', 'visual_reference', 'navy', 'known_value', 'combined', 'bmi_estimate']), 'Método de evaluación inválido.');
   check(isNum(r.body_fat_pct) && r.body_fat_pct > 2 && r.body_fat_pct < 70, 'El % de grasa debe estar entre 2 y 70.');

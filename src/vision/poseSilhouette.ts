@@ -57,6 +57,9 @@ export function fromPoseLandmarkerResult(
 // ───────────────────────────── Medición ─────────────────────────────
 
 export type SilhouetteIssueCode =
+  | 'ORIENTATION'
+  | 'POSTURE'
+  | 'DISTANCE'
   | 'NO_PERSON'
   | 'LANDMARKS_NOT_VISIBLE'
   | 'NO_MASK'
@@ -80,8 +83,12 @@ export interface SilhouetteResult {
   ok: boolean;
   issues: SilhouetteIssue[];
   /** En píxeles de la máscara (la escala se cancela al convertir a cm). */
-  measurements: { bodyHeightPx: number; neckWidthPx: number; waistWidthPx: number; hipWidthPx: number } | null;
-  guides: { topY: number; bottomY: number; neck: GuideLine; waist: GuideLine; hip: GuideLine } | null;
+  measurements: { bodyHeightPx: number; neckWidthPx: number; waistWidthPx: number; hipWidthPx: number;
+    levels: { waist: number; hip: number };
+    depthsPx?: { waist: number; hip: number };
+    coverage: number;
+  } | null;
+  guides: { topY: number; bottomY: number; neck: GuideLine | null; waist: GuideLine; hip: GuideLine } | null;
 }
 
 const THRESHOLD = 0.5;
@@ -141,7 +148,8 @@ function widthAt(mask: SegmentationMask, row: number, cx: number): { width: numb
   return { width: right - left, run: { left, right } };
 }
 
-export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): SilhouetteResult {
+export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex,
+  front?: NonNullable<SilhouetteResult['measurements']>,): SilhouetteResult {
   const issues: SilhouetteIssue[] = [];
   const fail = (): SilhouetteResult => ({ ok: false, issues, measurements: null, guides: null });
 
@@ -150,14 +158,23 @@ export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): Silho
     return fail();
   }
   const key = [LM.nose, LM.leftShoulder, LM.rightShoulder, LM.leftHip, LM.rightHip, LM.leftAnkle, LM.rightAnkle];
-  if (key.some((i) => (pose.landmarks[i]?.visibility ?? 0) < MIN_VISIBILITY)) {
+  const visible = (i: number) => (pose.landmarks[i]?.visibility ?? 0) >= MIN_VISIBILITY;
+  const invalid = key.some(i => {
+    const l = pose.landmarks[i];
+    return !l || !(l.x >= 0 && l.x <= 1 && l.y >= 0 && l.y <= 1);
+  });
+  // En el perfil el hombro, la cadera y el tobillo lejanos pueden quedar ocultos.
+  if (invalid || !visible(LM.nose) || (front
+    ? [11, 23, 27].some(i => !visible(i) && !visible(i + 1))
+    : key.some(i => !visible(i)))) {
     issues.push({
       code: 'LANDMARKS_NOT_VISIBLE',
-      message: 'El cuerpo completo debe verse de frente: cabeza, hombros, caderas y tobillos.',
+      message: 'El cuerpo completo debe verse: cabeza, hombros, caderas y tobillos.',
     });
     return fail();
   }
-  if (!pose.mask) {
+  if (!pose.mask || !Number.isInteger(pose.mask.width) || !Number.isInteger(pose.mask.height) ||
+      pose.mask.width < 2 || pose.mask.height < 2 || pose.mask.data.length !== pose.mask.width * pose.mask.height) {
     issues.push({ code: 'NO_MASK', message: 'No se obtuvo la silueta.' });
     return fail();
   }
@@ -181,7 +198,7 @@ export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): Silho
   const torso = hipY - shoulderY;
   const headToShoulder = shoulderY - nose.y;
   if (torso <= 4 || headToShoulder <= 2) {
-    issues.push({ code: 'LANDMARKS_NOT_VISIBLE', message: 'Ponte de pie, de frente y erguido.' });
+    issues.push({ code: 'LANDMARKS_NOT_VISIBLE', message: 'Ponte de pie con el torso erguido.' });
     return fail();
   }
 
@@ -191,7 +208,7 @@ export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): Silho
   };
 
   // Altura corporal: primera y última fila con silueta dentro de la banda horizontal del cuerpo.
-  const xs = pose.landmarks.slice(0, 33).map((l) => l.x * W);
+  const xs = pose.landmarks.slice(0, 33).map((l) => l.x * W).filter(Number.isFinite);
   const bandL = clamp(Math.floor(Math.min(...xs) - W * 0.12), 0, W - 1);
   const bandR = clamp(Math.ceil(Math.max(...xs) + W * 0.12), 0, W - 1);
   const rowHasBody = (r: number): boolean => {
@@ -215,6 +232,23 @@ export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): Silho
   }
   const bodyHeightPx = bottom - top + 1;
 
+  // Umbrales de encuadre heurísticos, sin inferir precisión clínica.
+  const coverage = Math.round(100 * bodyHeightPx / H);
+  if (coverage < 48 || bodyHeightPx < 140) {
+    issues.push({ code: 'DISTANCE', message: 'Acércate un poco y deja margen sobre la cabeza y bajo los pies.' });
+  }
+  const shoulderDist = Math.abs(ls.x - rs.x);
+  const hipDist = Math.abs(lh.x - rh.x);
+  if (front ? shoulderDist > torso * 0.27 || hipDist > torso * 0.22
+            : shoulderDist < torso * 0.36 || hipDist < torso * 0.18) {
+    issues.push({ code: 'ORIENTATION', message: front ? 'Gira de perfil hasta alinear los hombros y las caderas.' : 'Mira a la cámara con ambos hombros de frente.' });
+  }
+  if (Math.abs(shoulderCx - hipCx) > torso * 0.3 ||
+      Math.max(Math.abs(ls.y - rs.y), Math.abs(lh.y - rh.y)) > torso * 0.18 ||
+      torso / bodyHeightPx < 0.18 || torso / bodyHeightPx > 0.48) {
+    issues.push({ code: 'POSTURE', message: 'Mantén el teléfono nivelado y el torso recto, sin inclinarte.' });
+  }
+
   const scan = (from: number, to: number, pick: 'min' | 'max') => {
     let best: { y: number; width: number; run: Run } | null = null;
     for (let y = Math.round(from); y <= Math.round(to); y++) {
@@ -235,6 +269,35 @@ export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): Silho
     return { y: mid.y, width: ws.reduce((s, w) => s + w.width, 0) / ws.length, run: mid.run };
   };
 
+  const guide = (g: { y: number; run: Run }): GuideLine => ({ y: g.y / H, left: g.run.left / W, right: g.run.right / W });
+  const clipped = (g: { run: Run }) => g.run.left <= 1 || g.run.right >= W - 2;
+  if (front) {
+    // Trasladar los niveles anatómicos de la frontal al torso lateral.
+    const atLevel = (level: number) => average(shoulderY + (level - 0.02) * torso, shoulderY + (level + 0.02) * torso);
+    const waist = atLevel(front.levels.waist);
+    const hip = atLevel(front.levels.hip);
+    if (!waist || !hip) {
+      issues.push({ code: 'NO_MASK', message: 'No se distinguió el contorno lateral. Prueba sobre un fondo liso.' });
+      return fail();
+    }
+    if ([LM.leftWrist, LM.rightWrist].some(i => {
+      if (!visible(i)) return false;
+      const y = pose.landmarks[i]!.y * H;
+      return y >= waist.y - torso * 0.18 && y <= hip.y + torso * 0.35;
+    })) issues.push({ code: 'ARMS_TOUCHING', message: 'Cruza los brazos sobre el pecho para despejar la cintura.' });
+    const scale = front.bodyHeightPx / bodyHeightPx;
+    const depthsPx = { waist: waist.width * scale, hip: hip.width * scale };
+    const ratios = [depthsPx.waist / front.waistWidthPx, depthsPx.hip / front.hipWidthPx];
+    if ([waist, hip].some(clipped) || ratios.some(r => !(r >= 0.35 && r <= 1.4))) {
+      issues.push({ code: 'IMPLAUSIBLE', message: 'Las vistas no coinciden. Revisa el encuadre y usa la misma ropa en ambas.' });
+    }
+    return {
+      ok: !issues.length, issues,
+      measurements: { ...front, depthsPx, coverage },
+      guides: { topY: top / H, bottomY: bottom / H, neck: null, waist: guide(waist), hip: guide(hip) },
+    };
+  }
+
   const neck = scan(
     nose.y + SILHOUETTE_WINDOWS.neck[0] * headToShoulder,
     nose.y + SILHOUETTE_WINDOWS.neck[1] * headToShoulder,
@@ -251,11 +314,11 @@ export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): Silho
     return fail();
   }
 
-  const shoulderDist = Math.abs(ls.x - rs.x);
   const wristInsideTorso = [LM.leftWrist, LM.rightWrist].some((i) => {
     const w = pose.landmarks[i]!;
-    if (w.visibility < MIN_VISIBILITY) return false;
+    if (!w || w.visibility < MIN_VISIBILITY || !Number.isFinite(w.y)) return false;
     const wy = w.y * H;
+    if (wy < waist.y - torso * 0.15 || wy > hip.y + torso * 0.35) return false;
     const run = runAt(mask, wy, centerAt(wy));
     return !!run && w.x * W > run.left + 1 && w.x * W < run.right - 1;
   });
@@ -268,6 +331,7 @@ export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): Silho
 
   const ratios = { neck: neck.width / bodyHeightPx, waist: waist.width / bodyHeightPx, hip: hip.width / bodyHeightPx };
   if (
+    [neck, waist, hip].some(clipped) || !Object.values(ratios).every(Number.isFinite) ||
     ratios.neck < 0.04 || ratios.neck > 0.12 ||
     ratios.waist < 0.1 || ratios.waist > 0.32 ||
     ratios.hip < 0.12 || ratios.hip > 0.34
@@ -278,11 +342,11 @@ export function measureSilhouette(pose: DetectedPose, sex: BiologicalSex): Silho
     });
   }
 
-  const guide = (g: { y: number; run: Run }): GuideLine => ({ y: g.y / H, left: g.run.left / W, right: g.run.right / W });
   return {
     ok: issues.length === 0,
     issues,
-    measurements: { bodyHeightPx, neckWidthPx: neck.width, waistWidthPx: waist.width, hipWidthPx: hip.width },
+    measurements: { bodyHeightPx, neckWidthPx: neck.width, waistWidthPx: waist.width, hipWidthPx: hip.width, coverage,
+      levels: { waist: (waist.y - shoulderY) / torso, hip: (hip.y - shoulderY) / torso } },
     guides: { topY: top / H, bottomY: bottom / H, neck: guide(neck), waist: guide(waist), hip: guide(hip) },
   };
 }

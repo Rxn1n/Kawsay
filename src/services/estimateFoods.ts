@@ -50,10 +50,11 @@ export async function ensureEstimateFood(db: Db, est: FoodEstimate): Promise<num
  * nueva de la app, los actualiza sin tocar favoritos ni contadores.
  */
 export async function seedDishCatalog(db: Db): Promise<number> {
-  const existing = await db.food_catalog.where('seed_key').startsWith('dish:').toArray();
-  const byKey = new Map(existing.map((r) => [r.seed_key, r]));
   let changed = 0;
   await db.transaction('rw', db.food_catalog, async () => {
+    // Leer bajo el mismo bloqueo que las escrituras evita inserciones dobles al abrir dos pestañas.
+    const existing = await db.food_catalog.where('seed_key').startsWith('dish:').toArray();
+    const byKey = new Map(existing.map((r) => [r.seed_key, r]));
     for (const d of DISHES) {
       const row = estimateToRow(dishEstimate(d));
       const current = byKey.get(row.seed_key);
@@ -63,6 +64,11 @@ export async function seedDishCatalog(db: Db): Promise<number> {
       } else if (
         current.name !== row.name ||
         current.kcal_100g !== row.kcal_100g ||
+        current.protein_100g !== row.protein_100g ||
+        current.carbs_100g !== row.carbs_100g ||
+        current.fat_100g !== row.fat_100g ||
+        current.fiber_100g !== row.fiber_100g ||
+        current.category !== row.category ||
         current.portions_json !== row.portions_json ||
         current.search_name !== row.search_name
       ) {

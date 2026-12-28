@@ -292,6 +292,8 @@ export interface SilhouetteMeasurements {
   bodyHeightPx: number;
   neckWidthPx: number;
   waistWidthPx: number;
+  /** Profundidades laterales expresadas en la escala de la vista frontal. */
+  depthsPx?: { waist: number; hip: number };
   /** Necesario para mujeres; recomendado para hombres. */
   hipWidthPx?: number | null;
   /**
@@ -302,6 +304,7 @@ export interface SilhouetteMeasurements {
 }
 
 export interface SilhouetteCalibration {
+  view?: 'front' | 'dual';
   neck: number;
   waist: number;
   hip: number;
@@ -341,17 +344,18 @@ export function circumferencesFromSilhouette(m: SilhouetteMeasurements): Estimat
   const ratios = DEPTH_TO_WIDTH_RATIO[m.sex];
   const cal = m.calibration ?? { neck: 1, waist: 1, hip: 1 };
 
-  const toCirc = (widthPx: number, ratio: number, factor: number): number => {
+  const toCirc = (widthPx: number, ratio: number, factor: number, depthPx?: number): number => {
+    if (depthPx != null) assertPositiveFinite(depthPx, 'profundidad');
     const widthCm = widthPx * cmPerPx;
-    return ellipsePerimeter(widthCm, widthCm * ratio) * factor;
+    return ellipsePerimeter(widthCm, depthPx == null ? widthCm * ratio : depthPx * cmPerPx) * factor;
   };
 
   const hipCm =
-    m.hipWidthPx != null && m.hipWidthPx > 0 ? round1(toCirc(m.hipWidthPx, ratios.hip, cal.hip)) : null;
+    m.hipWidthPx != null && m.hipWidthPx > 0 ? round1(toCirc(m.hipWidthPx, ratios.hip, cal.hip, m.depthsPx?.hip)) : null;
 
   return {
     neckCm: round1(toCirc(m.neckWidthPx, ratios.neck, cal.neck)),
-    waistCm: round1(toCirc(m.waistWidthPx, ratios.waist, cal.waist)),
+    waistCm: round1(toCirc(m.waistWidthPx, ratios.waist, cal.waist, m.depthsPx?.waist)),
     hipCm,
   };
 }

@@ -2,15 +2,17 @@ import { nowIso, type Db } from '../db';
 import { mapFood, type Food, type FoodRow, type FoodSource, type Portion } from '../models';
 import { validateFoodRow } from '../validation';
 
-/** Normaliza texto para `search_name`: minúsculas, sin tildes ni signos. */
-export function normalizeSearchText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+import { foodWords, normalizeSearchText } from '../../lib/foodNames';
+export { normalizeSearchText };
+
+function nearWord(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  if (a.length < b.length) return nearWord(b, a);
+  let i = 0;
+  while (i < b.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) return a.slice(i + 1) === b.slice(i);
+  return a.slice(i + 1) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
 }
 
 const isDish = (r: FoodRow) => r.seed_key?.startsWith('dish:') ?? false;
@@ -25,35 +27,40 @@ const byName = (a: FoodRow, b: FoodRow) => a.name.localeCompare(b.name, 'es', { 
  */
 export async function searchFoods(db: Db, query: string, limit = 50): Promise<Food[]> {
   const normalized = normalizeSearchText(query);
-  const terms = normalized.split(' ').filter(Boolean).slice(0, 6);
+  const terms = foodWords(normalized);
   const all = await db.food_catalog.toArray();
 
-  if (terms.length === 0) {
-    return all
-      .sort(
-        (a, b) =>
-          b.is_favorite - a.is_favorite ||
-          b.use_count - a.use_count ||
-          (b.last_used_at ?? '').localeCompare(a.last_used_at ?? '') ||
-          byName(a, b),
-      )
-      .slice(0, limit)
-      .map(mapFood);
+  if (!terms.length) {
+    return all.sort((a, b) => b.is_favorite - a.is_favorite || b.use_count - a.use_count ||
+      (b.last_used_at ?? '').localeCompare(a.last_used_at ?? '') || byName(a, b)).slice(0, limit).map(mapFood);
   }
 
-  return all
-    .filter((f) => terms.every((t) => f.search_name.includes(t)))
-    .sort(
-      (a, b) =>
-        Number(b.search_name.startsWith(normalized)) - Number(a.search_name.startsWith(normalized)) ||
-        b.is_favorite - a.is_favorite ||
-        // Alimentos básicos antes que platos preparados con nombre parecido.
-        Number(!isDish(b)) - Number(!isDish(a)) ||
-        b.use_count - a.use_count ||
-        byName(a, b),
-    )
-    .slice(0, limit)
-    .map(mapFood);
+  // Nunca descartar ingredientes al final de una consulta larga.
+  if (terms.length > 32) return [];
+  const matches = all.flatMap(row => {
+    const tokens = foodWords(row.search_name);
+    let errors = 0;
+    for (const term of terms) {
+      if (tokens.some(t => t.startsWith(term))) continue;
+      if (term.length < 5 || errors || !tokens.some(t => nearWord(term, t))) return [];
+      errors++;
+    }
+    const title = foodWords(normalizeSearchText(row.name));
+    const inTitle = terms.filter(term => title.includes(term)).length;
+    const exact = terms.join(' ') === title.join(' ');
+    return [{ row, errors, exact, inTitle, first: title[0] === terms[0] }];
+  });
+  const strict = matches.some(m => !m.errors);
+  return matches.filter(m => !strict || !m.errors)
+    .sort((a, b) =>
+      Number(b.exact) - Number(a.exact) ||
+      b.inTitle - a.inTitle ||
+      Number(b.first) - Number(a.first) ||
+      b.row.is_favorite - a.row.is_favorite ||
+      Number(isDish(a.row)) - Number(isDish(b.row)) ||
+      b.row.use_count - a.row.use_count ||
+      byName(a.row, b.row))
+    .slice(0, limit).map(m => mapFood(m.row));
 }
 
 /** Favoritos y alimentos usados recientemente (para la pantalla de búsqueda). */
@@ -161,6 +168,11 @@ export async function insertFood(db: Db, f: NewFood): Promise<number> {
   const row = newFoodToRow(f);
   validateFoodRow(row);
   return db.transaction('rw', db.food_catalog, async () => {
+    // El mismo intento puede haber terminado mientras se reabría IndexedDB.
+    if (row.source === 'user' && row.seed_key?.startsWith('user:')) {
+      const saved = await db.food_catalog.where('seed_key').equals(row.seed_key).first();
+      if (saved) return saved.id;
+    }
     if (row.barcode && (await db.food_catalog.where('barcode').equals(row.barcode).first())) {
       throw new Error('Ya existe un alimento con ese código de barras.');
     }

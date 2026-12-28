@@ -1,6 +1,7 @@
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { whileVisible } from '../../lib/lifecycle';
 import { Notice } from '../../components/ui';
 
 const FORMATS = [
@@ -25,39 +26,43 @@ export function BarcodeScanner({ onDetected, paused = false }: BarcodeScannerPro
   onDetectedRef.current = onDetected;
   const [error, setError] = useState<string | null>(null);
 
+  const pending = useRef(Promise.resolve());
   useEffect(() => {
     if (paused) return;
-    const scanner = new Html5Qrcode(elementId, scannerConfig);
-    let active = true;
-    const started = scanner
-      .start(
-        { facingMode: 'environment' },
-        {
-          fps: 10,
-          // Ventana horizontal, adecuada para códigos de barras.
-          qrbox: (w: number, h: number) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h * 0.45, w * 0.5)) }),
-        },
-        (text: string) => {
-          if (active) onDetectedRef.current(text);
-        },
-        () => undefined, // fotogramas sin código: normal
-      )
-      .then(() => setError(null))
-      .catch(() => {
+    return whileVisible(() => {
+      let active = true;
+      let scanner: Html5Qrcode | undefined;
+      // Un arranque pendiente (permisos) debe terminar antes de limpiar y reiniciar.
+      pending.current = pending.current.then(async () => {
+        if (!active) return;
+        scanner = new Html5Qrcode(elementId, scannerConfig);
+        await scanner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 8,
+            qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h * 0.45, w * 0.5)) }),
+          },
+          text => { if (active) onDetectedRef.current(text); },
+          () => undefined,
+        );
+        if (active) setError(null);
+      }).catch(() => {
         if (active) setError('No se pudo abrir la cámara. Permite el acceso o escribe el código abajo.');
       });
-    return () => {
-      active = false;
-      void started
-        .then(() => (scanner.isScanning ? scanner.stop() : undefined))
-        .then(() => scanner.clear())
-        .catch(() => undefined);
-    };
+      return () => {
+        active = false;
+        pending.current = pending.current.then(async () => {
+          if (scanner?.isScanning) await scanner.stop();
+          scanner?.clear();
+        }).catch(() => undefined);
+      };
+    });
   }, [paused, elementId]);
 
   return (
     <div className="flex flex-col gap-2">
-      <div id={elementId} className="min-h-64 w-full overflow-hidden rounded-2xl bg-black" />
+      <div id={elementId} className="lens min-h-64 w-full overflow-hidden rounded-3xl bg-black" />
+      {!paused && !error && <p className="text-center text-sm text-muted">Centra las barras dentro del recuadro.</p>}
       {error ? <Notice tone="warn" text={error} /> : null}
     </div>
   );
@@ -65,18 +70,18 @@ export function BarcodeScanner({ onDetected, paused = false }: BarcodeScannerPro
 
 /** Lee un código de barras desde una foto (útil si la cámara en vivo no está disponible). */
 export async function scanBarcodeFromFile(file: File): Promise<string> {
-  const holderId = 'barcode-file-scan';
-  let holder = document.getElementById(holderId);
-  if (!holder) {
-    holder = document.createElement('div');
-    holder.id = holderId;
-    holder.style.display = 'none';
-    document.body.appendChild(holder);
-  }
-  const scanner = new Html5Qrcode(holderId, scannerConfig);
+  const holder = document.createElement('div');
+  holder.id = 'barcode-file-' + crypto.randomUUID();
+  holder.hidden = true;
+  document.body.appendChild(holder);
   try {
-    return await scanner.scanFile(file, false);
+    const scanner = new Html5Qrcode(holder.id, scannerConfig);
+    try {
+      return await scanner.scanFile(file, false);
+    } finally {
+      scanner.clear();
+    }
   } finally {
-    scanner.clear();
+    holder.remove();
   }
 }

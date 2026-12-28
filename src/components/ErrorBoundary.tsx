@@ -37,8 +37,12 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
         <div className="flex flex-col gap-4 pt-10">
           <h1 className="text-xl font-bold text-ink">Algo salió mal</h1>
           <Notice tone="error" text={describeError(this.state.error, 'Error inesperado.')} />
-          <p className="text-sm text-muted">Tus datos siguen guardados en este teléfono.</p>
+          <p className="text-sm text-muted">Si estabas guardando algo, revisa el diario antes de repetir la operación.</p>
           <Button label="Reintentar" loading={this.state.retrying} onClick={() => void this.retry()} />
+          <Button label="Volver a Hoy" variant="secondary" onClick={() => {
+            window.location.hash = '/';
+            this.setState({ error: null, retrying: false });
+          }} />
           <Button label="Recargar la app" variant="secondary" onClick={() => window.location.reload()} />
         </div>
       </Page>

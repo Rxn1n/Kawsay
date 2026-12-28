@@ -51,9 +51,18 @@ export async function seedFoodCatalog(db: Db): Promise<number> {
 }
 
 /** Abre la base y siembra el catálogo. Se llama una vez al arrancar la app. */
-export async function initDatabase(db: Db): Promise<void> {
-  await db.open();
-  await seedFoodCatalog(db);
-  // Los platos preparados no deben impedir que la app arranque.
-  await seedDishCatalog(db).catch((e: unknown) => console.warn('No se pudieron sembrar los platos', e));
+const starting = new WeakMap<Db, Promise<boolean>>();
+
+/** Comparte un arranque pendiente. Un fallo temporal permite volver a intentarlo. */
+export function initDatabase(db: Db) {
+  const pending = starting.get(db);
+  if (pending) return pending;
+  const run = (async () => {
+    await db.open();
+    await seedFoodCatalog(db);
+    try { await seedDishCatalog(db); return true; }
+    catch { return false; }
+  })().finally(() => starting.delete(db));
+  starting.set(db, run);
+  return run;
 }

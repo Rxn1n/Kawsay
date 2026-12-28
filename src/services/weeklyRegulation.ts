@@ -34,12 +34,18 @@ const isDecisive = (status: WeeklyAdjustmentResult['status']): boolean =>
  *    para mostrarlos pero no se guardan, así no bloquean una revisión mañana.
  */
 export async function runWeeklyRegulationIfDue(db: Db, today: ISODate): Promise<WeeklyCheck> {
+  // Serializa pestañas y montajes concurrentes. Un error revierte también el historial.
+  return db.transaction('rw', [db.user_profile, db.weight_logs, db.body_assessments, db.calorie_adjustments],
+    async () => await evaluateOnce(db, today));
+}
+
+async function evaluateOnce(db: Db, today: ISODate): Promise<WeeklyCheck> {
   const ctx = await loadPlanContext(db, today);
   const lastRecord = await getLatestDecisiveAdjustment(db);
   if (!ctx) return { result: null, lastRecord, nextCheckInDays: null, autoAdjustEnabled: false };
 
   const { profile, plan } = ctx;
-  if (!profile.autoAdjust) {
+  if (ctx.age < 18 || !profile.autoAdjust) {
     return { result: null, lastRecord, nextCheckInDays: null, autoAdjustEnabled: false };
   }
 

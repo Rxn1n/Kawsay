@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { whileVisible } from '../../lib/lifecycle';
 import { Icon } from '../../components/Icon';
 import { Chip, Notice } from '../../components/ui';
 import { canvasPreviewUrl, fileToCanvas, isCameraAvailable, videoFrameToCanvas } from '../../services/vision/image';
@@ -47,44 +48,56 @@ export function CameraCapture({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(isCameraAvailable() ? null : 'Este navegador no permite usar la cámara en vivo.');
 
+  const active = useRef(false);
   // Abre la cámara y la cierra al salir o al cambiar de lente.
   useEffect(() => {
     if (!isCameraAvailable()) return;
-    let stream: MediaStream | null = null;
-    let cancelled = false;
-    setReady(false);
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
-      .then(async (s) => {
-        if (cancelled) {
-          s.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        stream = s;
-        const video = videoRef.current;
-        if (!video) return;
-        video.srcObject = s;
-        await video.play();
-        setReady(true);
-        setError(null);
-      })
-      .catch((e: unknown) => {
-        const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
-        setError(
-          denied
-            ? 'No hay permiso para la cámara. Actívalo en Ajustes > Safari > Cámara, o usa el botón "Foto o galería".'
-            : 'No se pudo abrir la cámara. Usa el botón "Foto o galería".',
-        );
-      });
-    return () => {
-      cancelled = true;
-      stream?.getTracks().forEach((t) => t.stop());
-    };
+    return whileVisible(() => {
+      active.current = true;
+      const video = videoRef.current;
+      let stream: MediaStream | null = null;
+      let cancelled = false;
+      setReady(false);
+      navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+        .then(async (s) => {
+          if (cancelled) {
+            s.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          stream = s;
+          if (!video) { s.getTracks().forEach(t => t.stop()); return; }
+          video.srcObject = s;
+          await video.play();
+          if (cancelled) return;
+          setReady(true);
+          setError(null);
+        })
+        .catch((e: unknown) => {
+          if (cancelled) return;
+          stream?.getTracks().forEach(t => t.stop());
+          if (video) video.srcObject = null;
+          const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+          setError(
+            denied
+              ? 'No hay permiso para la cámara. Actívalo en Ajustes > Safari > Cámara, o usa el botón "Foto o galería".'
+              : 'No se pudo abrir la cámara. Usa el botón "Foto o galería".',
+          );
+        });
+      return () => {
+        cancelled = true;
+        active.current = false;
+        setCountdown(null);
+        setReady(false);
+        if (video) video.srcObject = null;
+        stream?.getTracks().forEach((t) => t.stop());
+      };
+    });
   }, [facing]);
 
   const shoot = () => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!active.current || !ready || !video) return;
     try {
       const canvas = videoFrameToCanvas(video, maxSide);
       onCaptured({ canvas, previewUrl: canvasPreviewUrl(canvas), source: 'camera' });
@@ -121,7 +134,7 @@ export function CameraCapture({
   return (
     <div className="flex flex-col gap-3">
       {isCameraAvailable() ? (
-        <div className="relative w-full overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: aspect }}>
+        <div className="lens relative w-full overflow-hidden rounded-3xl bg-black" style={{ aspectRatio: aspect }}>
           <video
             ref={videoRef}
             playsInline
@@ -132,7 +145,7 @@ export function CameraCapture({
           {overlay ? <div className="pointer-events-none absolute inset-0">{overlay}</div> : null}
           {countdown !== null ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <span className="text-7xl font-bold text-white drop-shadow">{countdown}</span>
+              <span className="rounded-full bg-black/60 px-7 py-4 text-6xl font-bold text-white tabular-nums">{countdown}</span>
             </div>
           ) : null}
         </div>
@@ -149,8 +162,8 @@ export function CameraCapture({
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between px-4">
-        <button type="button" onClick={() => fileRef.current?.click()} className="tap flex flex-col items-center gap-1 text-xs text-ink">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center justify-items-center gap-2">
+        <button type="button" onClick={() => { setCountdown(null); fileRef.current?.click(); }} className="tap flex flex-col items-center gap-1 text-xs text-ink">
           <Icon name="image" size={28} />
           Foto o galería
         </button>
@@ -160,14 +173,15 @@ export function CameraCapture({
             aria-label="Tomar foto"
             disabled={!ready || countdown !== null}
             onClick={() => (timer > 0 ? setCountdown(timer) : shoot())}
-            className={`tap flex h-20 w-20 items-center justify-center rounded-full border-4 border-ink ${ready ? 'active:opacity-70' : 'opacity-40'}`}
+            className={`tap shutter flex h-20 w-20 items-center justify-center rounded-full border-2 border-accent ${ready ? 'active:opacity-70' : 'opacity-40'}`}
           >
-            <span className="h-14 w-14 rounded-full bg-ink" />
+            <span className="size-16 rounded-full bg-accent" />
           </button>
         ) : null}
         {isCameraAvailable() ? (
           <button
             type="button"
+            disabled={countdown !== null}
             onClick={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))}
             className="tap flex flex-col items-center gap-1 text-xs text-ink"
           >
