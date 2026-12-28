@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { goBack } from '../router';
 import { Icon, type IconName } from './Icon';
@@ -6,6 +6,7 @@ import { Icon, type IconName } from './Icon';
 // ───────────────────────────── Página ─────────────────────────────
 
 interface PageProps {
+  dashboard?: boolean;
   children: ReactNode;
   /** Título en la barra superior (con botón de volver). Sin título: cabecera libre. */
   title?: string;
@@ -16,14 +17,31 @@ interface PageProps {
   withTabBar?: boolean;
 }
 
-export function Page({ children, title, back = true, footer, withTabBar = false }: PageProps) {
+export function Page({ dashboard, children, title, back = true, footer, withTabBar = false }: PageProps) {
+  const main = useRef<HTMLElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const hasFooter = !!footer;
+  useLayoutEffect(() => {
+    const panel = actions.current, content = main.current;
+    if (!panel || !content) return;
+    const resize = () => { content.style.paddingBottom = getComputedStyle(panel).position === 'fixed' ? panel.offsetHeight + 20 + 'px' : '1rem'; };
+    resize();
+    window.addEventListener('resize', resize);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
+    observer?.observe(panel);
+    return () => { window.removeEventListener('resize', resize); observer?.disconnect(); content.style.removeProperty('padding-bottom'); };
+  }, [hasFooter]);
+  useLayoutEffect(() => {
+    const heading = title ?? main.current?.querySelector('h1')?.textContent;
+    document.title = heading && !dashboard ? heading + ' · Kawsay' : 'Kawsay';
+  }, [title, dashboard]);
   return (
     <div className="flex min-h-dvh flex-col">
       {title ? (
         <header className="pt-safe sticky top-0 z-20 border-b border-line/60 bg-bg/80 backdrop-blur-xl">
-          <div className="flex h-12 items-center gap-2 px-3">
+          <div className="mx-auto flex h-14 max-w-xl items-center gap-2 px-3">
             {back ? (
-              <button type="button" onClick={() => goBack()} className="tap -ml-1 p-2 text-ink" aria-label="Volver">
+              <button type="button" onClick={() => goBack()} className="tap -ml-1 grid size-11 shrink-0 place-items-center text-ink" aria-label="Volver">
                 <Icon name="back" />
               </button>
             ) : null}
@@ -33,11 +51,11 @@ export function Page({ children, title, back = true, footer, withTabBar = false 
       ) : (
         <div className="pt-safe" />
       )}
-      <main className={`mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 px-5 pt-3 ${footer ? 'pb-32' : withTabBar ? 'pb-28' : 'pb-10'}`}>
+      <main ref={main} className={`kw-main mx-auto flex w-full flex-1 flex-col gap-4 px-5 pt-3 ${dashboard ? 'kw-dashboard' : 'max-w-xl'} ${footer ? 'pb-32' : withTabBar ? 'pb-28' : 'pb-10'}`}>
         {children}
       </main>
       {footer ? (
-        <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line/70 bg-bg/85 backdrop-blur-xl">
+        <div ref={actions} className="pb-safe kw-footer fixed inset-x-0 bottom-0 z-20 border-t border-line/70 bg-bg/85 backdrop-blur-xl">
           <div className="mx-auto flex max-w-xl flex-col gap-2 px-5 pt-3">{footer}</div>
         </div>
       ) : null}
@@ -86,6 +104,7 @@ export function Button({ label, onClick, variant = 'primary', disabled, loading,
 // ───────────────────────────── Contenedores ─────────────────────────────
 
 interface CardProps {
+  icon?: IconName;
   title?: string;
   /** Emoji o icono junto al título. */
   emoji?: string;
@@ -106,16 +125,16 @@ const CARD_TONE: Record<NonNullable<CardProps['tone']>, string> = {
   violet: 'bg-linear-to-br from-violet/15 via-card to-card',
 };
 
-export function Card({ title, emoji, subtitle, right, children, tone = 'plain', className = '' }: CardProps) {
+export function Card({ icon, title, emoji, subtitle, right, children, tone = 'plain', className = '' }: CardProps) {
   return (
-    <section className={`animate-rise flex flex-col gap-3 rounded-3xl border border-line/70 p-4 shadow-xl shadow-black/20 ${CARD_TONE[tone]} ${className}`}>
+    <section className={`kw-card animate-rise flex flex-col gap-3 rounded-3xl border border-line/70 p-4 shadow-xl shadow-black/20 ${CARD_TONE[tone]} ${className}`}>
       {title || right ? (
         <div className="flex items-center justify-between gap-3">
           {title ? (
             <div className="flex min-w-0 items-center gap-2.5">
-              {emoji ? <EmojiBadge emoji={emoji} /> : null}
+              {icon ? <Icon name={icon} size={21} className="text-accent" /> : emoji ? <EmojiBadge emoji={emoji} /> : null}
               <div className="min-w-0">
-                <h2 className="truncate text-base font-semibold text-ink">{title}</h2>
+                <h2 className="text-base font-semibold leading-tight text-ink">{title}</h2>
                 {subtitle ? <p className="truncate text-xs text-muted">{subtitle}</p> : null}
               </div>
             </div>
