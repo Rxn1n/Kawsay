@@ -16,7 +16,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       injectRegister: false, // se registra en src/pwa.ts
       manifestFilename: 'manifest.json',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
@@ -38,13 +38,12 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // La versión nueva toma el control en cuanto se instala (si no, en
-        // iPhone podía quedarse en espera indefinidamente).
-        skipWaiting: true,
+        // La app permite terminar y guardar antes de activar una actualización.
+        skipWaiting: false,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         // La app (JS, CSS, HTML, iconos) queda precacheada y funciona offline.
-        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        globPatterns: ['**/*.{js,css,html,svg,png}', 'manifest.json'],
         // Los modelos y el runtime WASM son grandes: se cachean al primer uso, no al instalar.
         globIgnores: ['mediapipe/**', 'models/**'],
         navigateFallback: 'index.html',
